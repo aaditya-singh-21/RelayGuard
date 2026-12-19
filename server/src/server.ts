@@ -8,6 +8,7 @@ import {
   disconnectDatabase,
 } from "./config/database.js";
 import { logger } from "./config/logger.js";
+import { startWorker } from "./worker/poll.js";
 
 dotenv.config({ quiet: true });
 async function start() {
@@ -26,18 +27,27 @@ async function start() {
   const server = createApp(databaseReady, config.webhookSecret).listen(config.port);
   await once(server, "listening");
   logger.info({ port: config.port }, "RelayGuard API listening");
+  const stopWorker = startWorker();
 
+  let stopping = false;
   function shutdown() {
+    if (stopping) return;
+    stopping = true;
     logger.info("Stopping RelayGuard");
-    server.close(() => {
-      disconnectDatabase().catch(() => {
-        logger.error("Database shutdown failed");
+    const drained = stopWorker();
+    server.close((error) => {
+      if (error) {
+        logger.error("HTTP shutdown failed");
+        process.exitCode = 1;
+      }
+      drained.then(disconnectDatabase).catch(() => {
+        logger.error("Worker or database shutdown failed");
         process.exitCode = 1;
       });
     });
   }
-  process.once("SIGINT", shutdown);
-  process.once("SIGTERM", shutdown);
+  process.on("SIGINT", shutdown);
+  process.on("SIGTERM", shutdown);
 }
 
 start().catch(async () => {

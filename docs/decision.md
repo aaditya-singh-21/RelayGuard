@@ -38,17 +38,17 @@ We will sum the user's grants. Recovery can check the existing grant before comp
 
 ## ADR-005 · Use the stored event as the work queue
 
-**Accepted · Queue fields defined, worker planned · 2026-12-19**
+**Accepted · Phase 4 · 2026-12-19**
 
-A separate enqueue operation could fail after the webhook was saved. We will insert the event as `PENDING` and let a worker in the API process claim it from MongoDB. An expiring claim lets a new worker resume after a crash.
+A separate enqueue operation could fail after the webhook was saved. We insert the event as `PENDING` and let a worker in the API process claim it from MongoDB. An expiring claim lets a new worker resume after a crash.
 
 Polling adds latency and database reads. The API and worker also restart together. Reconsider a separate worker process if processing starts delaying HTTP requests. The [recovery walkthrough](architecture.md#crash-after-a-grant) shows why reprocessing must be safe.
 
 ## ADR-006 · Should an attempt number be unique within a cycle?
 
-**Open · Phase 2 · 2026-12-19**
+**Superseded by ADR-009 · Phase 4 · 2026-12-19**
 
-The current index on `(eventId, cycle, attemptNumber)` orders history and permits duplicate triples. The proposed alternative is a unique index so two writers cannot create the same attempt twice.
+The original proposal for an index on `(eventId, cycle, attemptNumber)` orders history and permits duplicate triples. The proposed alternative is a unique index so two writers cannot create the same attempt twice.
 
 Before implementing recovery, decide how to resume a `STARTED` attempt after a crash. If one row represents one attempt, a repeated insert should reconcile the existing row. Verify this with a concurrent insert and a replay that legitimately starts attempt 1 in a new cycle.
 
@@ -70,4 +70,22 @@ Both database URIs reject `w=0`. We preserve stronger write concerns and use a s
 
 The unique event ID index decides which concurrent insert succeeds. On duplicate key we read that ID and compare payment ID, order ID, amount and currency. A match returns 200 regardless of processing state. A mismatch returns 409. Neither path modifies the original record.
 
-A disconnected database, failed write, failed lookup or missing duplicate record returns 503. Redelivery can resolve an uncertain write. As described in ADR-003, a different event ID can still refer to the same purchase. The future worker must enforce purchase-level uniqueness.
+A disconnected database, failed write, failed lookup or missing duplicate record returns 503. Redelivery can resolve an uncertain write. As described in ADR-003, a different event ID can still refer to the same purchase.
+
+## ADR-009 · Preserve one row per attempt and reconcile expired claims
+
+**Accepted · Phase 4 · 2026-12-19**
+
+This resolves ADR-006. The existing unique index on `(eventId, cycle, attemptNumber)` lets the worker upsert the start once and close only a `STARTED` row. Recovery can fill a gap after a claim without overwriting an earlier outcome.
+
+The event and ledger remain authoritative because the attempt, grant and event are separate writes. A worker checks its lease before inserting a grant and includes the token and deadline in event updates. The lease can expire between the check and the insert. Separate unique order and payment indexes arbitrate concurrent inserts. After a duplicate key the worker compares order, payment, user and credits before accepting the grant.
+
+We limit each cycle to three attempts and stop requeueing at the third recovery. A matched grant completes the event even when its attempt was interrupted. ADR-010 refines how the last attempt settles.
+
+## ADR-010 · Separate fulfilment attempts from final ledger checks
+
+**Accepted · Phase 4 · 2026-12-20**
+
+An insert can outlive its lease, and a lost acknowledgement can coincide with an unavailable ledger. After the third attempt, use remaining lease expiries for read-only checks. An empty read confirms absence only at that instant. An unavailable read leaves the outcome unknown. Preserve the distinction in the final error and keep any recorded permanent failure unless the grant matches.
+
+The recovery counter saturates at three in the atomic claim. Excluding exhausted leases entirely would strand an event if the final owner crashed. At the cap each owner must try to settle immediately and cannot defer or issue credits. Repeated crashes or failed settlement writes can still cause repeated reclamation until a write succeeds. A terminal event is never automatically reopened, so an arbitrarily late grant can leave its status stale.

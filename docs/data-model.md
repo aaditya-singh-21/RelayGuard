@@ -4,7 +4,7 @@ The Phase 2 schemas live in `server/src/models/`. They use gateway IDs to connec
 
 ## Follow one purchase
 
-The following rows illustrate a planned recovery scenario. They are sample data, not test results.
+The following sample rows illustrate a recovery scenario.
 
 | Collection            | Example                                                 | Question answered                                       |
 | --------------------- | ------------------------------------------------------- | ------------------------------------------------------- |
@@ -21,7 +21,7 @@ The event and attempt can still be in progress when a grant exists. See [crash r
 - **Webhook events** preserve incoming identifiers, amount and currency. A three-letter uppercase currency such as USD passes schema validation so a mismatch with an INR order can be investigated. A new event defaults to `PENDING`, cycle 1, zero attempts and zero recoveries. It is immediately eligible through `nextAttemptAt`.
 - **Claims and errors** belong to the event. `lockToken` identifies the claim, `lockedUntil` sets its expiry and `lastError` holds a code and message. These optional fields may be absent. Consumers should handle missing values.
 - **Grants** store immutable order, payment, user and credit fields. An existing grant must match all four before a later worker can report success.
-- **Attempts** start as `STARTED` with a start time. The other outcomes are `SUCCEEDED`, `FAILED` and `INTERRUPTED`. The worker will set `finishedAt` and record an `errorCode` where applicable.
+- **Attempts** start as `STARTED` with a start time. The other outcomes are `SUCCEEDED`, `FAILED` and `INTERRUPTED`. The worker sets `finishedAt` and records an `errorCode` where applicable.
 
 ## Declared indexes
 
@@ -36,7 +36,7 @@ Each row represents one index, excluding MongoDB's default `_id` index. All list
 | `credit_grants`       | `orderId`                       | Yes    | Prevent two grants for one order.                                               |
 | `credit_grants`       | `paymentId`                     | Yes    | Prevent reuse of a payment across orders.                                       |
 | `credit_grants`       | `userId`                        | No     | Find grants for a user's balance.                                               |
-| `processing_attempts` | `eventId, cycle, attemptNumber` | No     | Read a timeline across replays. See ADR-006 in the [decision log](decision.md). |
+| `processing_attempts` | `eventId, cycle, attemptNumber` | Yes    | Keep one row per attempt. See ADR-009 in the [decision log](decision.md). |
 
 ## Database verification
 
@@ -60,6 +60,7 @@ The following write checks require isolated fixtures. They are expected outcomes
 | Two event IDs for the same payment and order      | Both event records are allowed.                        |
 | Same order with a different payment in the ledger | Second grant fails on `orderId`.                       |
 | Same payment with a different order in the ledger | Second grant fails on `paymentId`.                     |
+| Same attempt twice for one event and cycle        | Second insert fails on the compound unique index.     |
 | Attempt 1 in cycle 1 and attempt 1 in cycle 2     | Both records remain available for the timeline.        |
 
 An index declaration alone cannot establish that a live database enforces it. Record the database checks separately from TypeScript and smoke test results.
