@@ -1,0 +1,30 @@
+{
+  "name": "relayguard",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "server",
+    "client"
+  ],
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "dev": "concurrently -k -n server,client \"npm run dev -w server\" \"npm run dev -w client\"",
+    "build": "npm run build --workspaces",
+    "start": "npm start -w server",
+    "typecheck": "npm run typecheck --workspaces",
+    "lint": "eslint .",
+    "test": "npm test -w server",
+    "format": "prettier --write ."
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "concurrently": "^9",
+    "eslint": "^10.17.0",
+    "eslint-plugin-react-hooks": "^7",
+    "prettier": "^3",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8"
+  }
+}
