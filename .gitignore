@@ -7,3 +7,5 @@ coverage/
 *.log
 *.tsbuildinfo
 .DS_Store
+docs/RelayGuard-Architecture.md
+.code0
