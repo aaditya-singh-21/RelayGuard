@@ -2,9 +2,19 @@
 
 RelayGuard is a payment fulfilment recovery project. The target scenario is a ₹499 payment for 100 SaaS credits. A stored webhook confirms receipt, while a matching credit grant proves the purchase was fulfilled.
 
-## Phase 1
+## Current progress
 
-The React status page polls an Express readiness endpoint every two seconds. The API waits for MongoDB before listening. Webhook ingestion, business models, the worker, operator authentication and replay are planned for later phases. No payment is accepted by this build.
+The React status page polls Express every two seconds. Phase 2 adds Mongoose models for orders, webhook events, credit grants and processing attempts. The API waits for MongoDB and model initialization before listening.
+
+The only working endpoint is `GET /api/health`. The webhook route reserves raw request bytes and returns 404. Payment ingestion, the worker, operator authentication and replay are still planned.
+
+## Documentation
+
+| Guide                                | Question it answers                                                         |
+| ------------------------------------ | --------------------------------------------------------------------------- |
+| [Architecture](docs/architecture.md) | What runs today, and how will a ₹499 purchase survive a crash?              |
+| [Decision log](docs/decision.md)     | Why did we choose this design, and what would make us reconsider it?        |
+| [Data model](docs/data-model.md)     | Which fields identify a purchase, and which duplicates does MongoDB reject? |
 
 ## Run locally
 
@@ -38,4 +48,4 @@ Run `npm run dev` and open the local URL printed by Vite. A successful `GET /api
 | `npm run build`     | Compile the API and build the client into their respective dist directories.                |
 | `npm start`         | Run the compiled API only. The client build needs a static host forwarding /api to the API. |
 
-The server separates Express setup in `server/src/app.ts` from startup and shutdown in `server/src/server.ts`. This lets HTTP tests run without opening the application port or connecting to a database. The webhook path reserves the original request bytes before general JSON parsing and returns 404 until a receiver is implemented.
+The [foundation tests](server/tests/foundation.test.ts) cover HTTP readiness, raw-body handling and configuration. See the [database verification checklist](docs/data-model.md#database-verification) for checks that require MongoDB.
