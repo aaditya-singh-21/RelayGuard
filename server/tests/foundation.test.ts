@@ -6,7 +6,7 @@ import { readConfig } from "../src/config/env.js";
 describe("HTTP foundation", () => {
   it("reports current readiness on every request", async () => {
     let ready = true;
-    const app = createApp(() => ready);
+    const app = createApp(() => ready, "test-secret");
     await request(app).get("/api/health").expect(200, { status: "ok" });
     ready = false;
     await request(app)
@@ -14,13 +14,13 @@ describe("HTTP foundation", () => {
       .expect(503, { status: "unavailable" });
   });
 
-  it("keeps webhook bytes out of the JSON parser without acknowledging deliveries", async () => {
-    const app = createApp(() => true);
+  it("authenticates webhooks before JSON parsing only on the receiver", async () => {
+    const app = createApp(() => true, "test-secret");
     await request(app)
       .post("/api/webhooks/razorpay")
       .type("json")
       .send("{")
-      .expect(404);
+      .expect(401);
     await request(app)
       .post("/api/other")
       .type("json")
@@ -34,31 +34,52 @@ describe("configuration", () => {
   const MONGODB_TEST_URI =
     "mongodb+srv://user:pass@cluster.example/relayguard_test?retryWrites=true";
 
-  it("selects the correct URI for each environment", () => {
-    const env = { MONGODB_URI, MONGODB_TEST_URI };
-    expect(readConfig(env)).toEqual({ port: 4000, mongoUri: MONGODB_URI });
+  const base = { MONGODB_URI, RAZORPAY_WEBHOOK_SECRET: " test-secret " };
+
+  it("rejects unacknowledged writes in both URIs and preserves stronger concerns", () => {
+    expect(() => readConfig({ ...base, MONGODB_URI: MONGODB_URI + "?w=0" }))
+      .toThrow("MONGODB_URI");
+    expect(() => readConfig({ ...base, MONGODB_TEST_URI: MONGODB_TEST_URI + "&W=%30" }))
+      .toThrow(/^Invalid configuration: MONGODB_TEST_URI$/);
+    for (const w of ["1", "2", "majority", "customTag"]) {
+      const mongoUri = MONGODB_URI + "?w=" + w;
+      expect(readConfig({ ...base, MONGODB_URI: mongoUri }).mongoUri).toBe(mongoUri);
+    }
+  });
+
+  it("requires a nonblank webhook secret", () => {
+    expect(() => readConfig({ MONGODB_URI })).toThrow("RAZORPAY_WEBHOOK_SECRET");
+    expect(() => readConfig({ MONGODB_URI, RAZORPAY_WEBHOOK_SECRET: " " }))
+      .toThrow("RAZORPAY_WEBHOOK_SECRET");
+  });
+
+  it("selects the correct URI and preserves secret bytes", () => {
+    const env = { ...base, MONGODB_TEST_URI };
+    expect(readConfig(env)).toEqual({
+      port: 4000, mongoUri: MONGODB_URI, webhookSecret: base.RAZORPAY_WEBHOOK_SECRET,
+    });
     expect(readConfig({ ...env, NODE_ENV: "test" }).mongoUri).toBe(
       MONGODB_TEST_URI,
     );
   });
 
   it("never falls back to development in test mode", () => {
-    expect(() => readConfig({ NODE_ENV: "test", MONGODB_URI })).toThrow(
+    expect(() => readConfig({ ...base, NODE_ENV: "test" })).toThrow(
       "MONGODB_TEST_URI",
     );
     expect(() =>
-      readConfig({ MONGODB_URI, MONGODB_TEST_URI: MONGODB_URI }),
+      readConfig({ ...base, MONGODB_TEST_URI: MONGODB_URI }),
     ).toThrow("MONGODB_TEST_URI");
-    expect(() => readConfig({ MONGODB_URI: MONGODB_TEST_URI })).toThrow(
+    expect(() => readConfig({ ...base, MONGODB_URI: MONGODB_TEST_URI })).toThrow(
       "MONGODB_URI",
     );
   });
 
   it("requires a database name and a valid port without printing credentials", () => {
     expect(() =>
-      readConfig({ MONGODB_URI: "mongodb+srv://user:pass@cluster.example/" }),
+      readConfig({ ...base, MONGODB_URI: "mongodb+srv://user:pass@cluster.example/" }),
     ).toThrow(/^Invalid configuration: MONGODB_URI$/);
-    expect(() => readConfig({ MONGODB_URI, PORT: "70000" })).toThrow("PORT");
+    expect(() => readConfig({ ...base, PORT: "70000" })).toThrow("PORT");
     expect(() => readConfig({})).toThrow("MONGODB_URI");
   });
 });

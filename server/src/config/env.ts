@@ -4,7 +4,14 @@ import { z } from "zod";
 // bypass the separation between normal and test databases.
 const uri = z
   .string()
-  .regex(/^mongodb(?:\+srv)?:\/\/[^/?#\s]+\/[a-zA-Z0-9_-]+(?:\?[^#\s]*)?$/);
+  .regex(/^mongodb(?:\+srv)?:\/\/[^/?#\s]+\/[a-zA-Z0-9_-]+(?:\?[^#\s]*)?$/)
+  .refine((value) => {
+    const options = new URLSearchParams(value.split("?")[1]);
+    for (const [key, concern] of options) {
+      if (key.toLowerCase() === "w" && Number(concern) === 0) return false;
+    }
+    return true;
+  });
 const schema = z.object({
   NODE_ENV: z
     .enum(["development", "test", "production"])
@@ -12,6 +19,7 @@ const schema = z.object({
   PORT: z.coerce.number().int().min(1).max(65535).default(4000),
   MONGODB_URI: uri,
   MONGODB_TEST_URI: uri.optional(),
+  RAZORPAY_WEBHOOK_SECRET: z.string().regex(/\S/),
 });
 
 function databaseName(value: string) {
@@ -35,5 +43,5 @@ export function readConfig(env: NodeJS.ProcessEnv) {
   }
   const mongoUri = NODE_ENV === "test" ? MONGODB_TEST_URI : MONGODB_URI;
   if (!mongoUri) throw new Error("Test mode requires MONGODB_TEST_URI");
-  return { port: PORT, mongoUri };
+  return { port: PORT, mongoUri, webhookSecret: result.data.RAZORPAY_WEBHOOK_SECRET };
 }

@@ -51,3 +51,23 @@ Polling adds latency and database reads. The API and worker also restart togethe
 The current index on `(eventId, cycle, attemptNumber)` orders history and permits duplicate triples. The proposed alternative is a unique index so two writers cannot create the same attempt twice.
 
 Before implementing recovery, decide how to resume a `STARTED` attempt after a crash. If one row represents one attempt, a repeated insert should reconcile the existing row. Verify this with a concurrent insert and a replay that legitimately starts attempt 1 in a new cycle.
+
+## ADR-007 · Authenticate the original delivery before parsing
+
+**Accepted · Phase 3 · 2026-12-19**
+
+The route reads uncompressed JSON bytes before the shared parser. We verify the [Razorpay signature](https://razorpay.com/docs/webhooks/validate-test/) with HMAC-SHA256 and a timing-safe comparison of fixed-length digests. Missing or invalid signatures return 401. Startup requires a nonblank server-side `RAZORPAY_WEBHOOK_SECRET`. Only one secret is active, so rotation can invalidate older deliveries.
+
+The signature covers the body alone. We validate the event ID header separately. For this integration, event, payment and order IDs accept 1–128 ASCII letters, digits, underscores or hyphens. Zod requires a `payment.captured` event with positive safe-integer paise and a three-letter uppercase currency. The payment entity must have `status: "captured"`. The optional `captured` flag must be true when supplied. Invalid JSON or fields return 400. Only the identifiers, amount and currency enter storage.
+
+Conflict logs include a 96-bit prefix of HMAC-SHA256 over `event:` and the event ID using the webhook secret. This allows correlation without logging raw IDs, payloads or signatures. The reference changes when the secret rotates.
+
+## ADR-008 · Reconcile redeliveries after the insert
+
+**Accepted · Phase 3 · 2026-12-19**
+
+Both database URIs reject `w=0`. We preserve stronger write concerns and use a single-document Mongoose `insertMany` with `rawResult` to retain validation and defaults while checking the driver response. A new `PENDING` event earns HTTP 200 only when the driver acknowledges exactly one insert.
+
+The unique event ID index decides which concurrent insert succeeds. On duplicate key we read that ID and compare payment ID, order ID, amount and currency. A match returns 200 regardless of processing state. A mismatch returns 409. Neither path modifies the original record.
+
+A disconnected database, failed write, failed lookup or missing duplicate record returns 503. Redelivery can resolve an uncertain write. As described in ADR-003, a different event ID can still refer to the same purchase. The future worker must enforce purchase-level uniqueness.

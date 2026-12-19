@@ -23,7 +23,7 @@ async function start() {
   }
 
   await connectDatabase(config.mongoUri);
-  const server = createApp(databaseReady).listen(config.port);
+  const server = createApp(databaseReady, config.webhookSecret).listen(config.port);
   await once(server, "listening");
   logger.info({ port: config.port }, "RelayGuard API listening");
 

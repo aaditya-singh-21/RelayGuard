@@ -1,8 +1,9 @@
 import express, { type ErrorRequestHandler } from "express";
 import { pinoHttp } from "pino-http";
 import { logger } from "./config/logger.js";
+import { razorpayReceiver } from "./webhooks/razorpay.js";
 
-export function createApp(isReady: () => boolean) {
+export function createApp(isReady: () => boolean, webhookSecret: string) {
   const app = express();
   app.disable("x-powered-by");
   // Log only request identity and outcome. URLs, headers and bodies can contain secrets.
@@ -22,6 +23,7 @@ export function createApp(isReady: () => boolean) {
   app.post(
     "/api/webhooks/razorpay",
     express.raw({ type: "application/json", inflate: false }),
+    razorpayReceiver(isReady, webhookSecret),
   );
   app.use(express.json());
 

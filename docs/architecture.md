@@ -18,7 +18,7 @@ The current application exposes a status page and a health endpoint. The four Mo
 
 ## Planned purchase flow
 
-The diagram shows the target behaviour from Phase 3 onward. The current webhook route only preserves raw bytes for future signature verification.
+Phase 3 implements the receiver through the HTTP acknowledgement. The simulator and worker in this diagram are planned.
 
 ```mermaid
 sequenceDiagram
@@ -38,7 +38,7 @@ sequenceDiagram
     W->>D: Record outcome and complete owned event
 ```
 
-The receiver will acknowledge an identical redelivery after matching the stored payment details. A reused event ID with conflicting details requires investigation. If the write outcome is uncertain, the receiver will return 503 so the sender can retry safely.
+The receiver acknowledges a matching redelivery without resetting processing state. A reused event ID with conflicting details returns 409. If the write outcome is uncertain, the receiver returns 503 so the sender can retry safely.
 
 ## Crash after a grant
 

@@ -6,7 +6,7 @@ RelayGuard is a payment fulfilment recovery project. The target scenario is a â‚
 
 The React status page polls Express every two seconds. Phase 2 adds Mongoose models for orders, webhook events, credit grants and processing attempts. The API waits for MongoDB and model initialization before listening.
 
-The only working endpoint is `GET /api/health`. The webhook route reserves raw request bytes and returns 404. Payment ingestion, the worker, operator authentication and replay are still planned.
+Alongside `GET /api/health`, Phase 3 adds `POST /api/webhooks/razorpay`. Send a JSON `payment.captured` event with `X-Razorpay-Signature` and `X-Razorpay-Event-Id`. A 200 confirms storage or a matching redelivery. Credit fulfilment, the worker, operator authentication and replay are still planned.
 
 ## Documentation
 
@@ -30,6 +30,7 @@ Edit `server/.env` before starting. The example targets local MongoDB. For Atlas
 | Variable           | Meaning                                                                                                     |
 | ------------------ | ----------------------------------------------------------------------------------------------------------- |
 | `MONGODB_URI`      | Required normal connection. The database name cannot end in `_test`.                                        |
+| `RAZORPAY_WEBHOOK_SECRET` | Required server-only signing secret. For the planned payment simulator, generate a random secret locally and use the same value for signing and verification. No real Razorpay account is required. |
 | `MONGODB_TEST_URI` | Required in test mode. The database name must end in `_test`. Test mode never falls back to the normal URI. |
 | `PORT`             | API port, default 4000. Vite reads this setting for its proxy. Restart both processes after changes.        |
 
@@ -41,7 +42,7 @@ Run `npm run dev` and open the local URL printed by Vite. A successful `GET /api
 
 | Command             | Purpose                                                                                     |
 | ------------------- | ------------------------------------------------------------------------------------------- |
-| `npm test`          | Run Vitest and Supertest smoke tests with controlled readiness. No database required.       |
+| `npm test`          | Run Vitest and Supertest with controlled readiness and mocked webhook storage. No database required. |
 | `npm run typecheck` | Check both TypeScript workspaces.                                                           |
 | `npm run lint`      | Run ESLint.                                                                                 |
 | `npm run format`    | Format source and documentation with Prettier.                                              |
