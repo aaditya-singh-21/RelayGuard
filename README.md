@@ -6,7 +6,9 @@ RelayGuard is a payment fulfilment recovery project. The target scenario is a â‚
 
 The React status page polls Express every two seconds. Phase 2 adds Mongoose models for orders, webhook events, credit grants and processing attempts. The API waits for MongoDB and model initialization before listening.
 
-Alongside `GET /api/health`, Phase 3 adds `POST /api/webhooks/razorpay`. Send a JSON `payment.captured` event with `X-Razorpay-Signature` and `X-Razorpay-Event-Id`. A 200 confirms storage or a matching redelivery. Credit fulfilment, the worker, operator authentication and replay are still planned.
+Alongside `GET /api/health`, Phase 3 adds `POST /api/webhooks/razorpay`. Send a JSON `payment.captured` event with `X-Razorpay-Signature` and `X-Razorpay-Event-Id`. A 200 confirms storage or a matching redelivery.
+
+Phase 4 starts a serial worker automatically with the API. It processes existing due events as well as new arrivals. A matching order must already exist. Unknown orders fail immediately. The worker checks purchase terms, grants credits once per order and recovers expired claims. See [worker lifecycle](docs/architecture.md#worker-lifecycle) for retries and shutdown. The simulator, operator authentication and manual replay remain planned.
 
 ## Documentation
 
@@ -42,11 +44,11 @@ Run `npm run dev` and open the local URL printed by Vite. A successful `GET /api
 
 | Command             | Purpose                                                                                     |
 | ------------------- | ------------------------------------------------------------------------------------------- |
-| `npm test`          | Run Vitest and Supertest with controlled readiness and mocked webhook storage. No database required. |
+| `npm test`          | Run Vitest and Supertest with controlled timing and mocked webhook and worker storage. No database required. |
 | `npm run typecheck` | Check both TypeScript workspaces.                                                           |
 | `npm run lint`      | Run ESLint.                                                                                 |
 | `npm run format`    | Format source and documentation with Prettier.                                              |
 | `npm run build`     | Compile the API and build the client into their respective dist directories.                |
-| `npm start`         | Run the compiled API only. The client build needs a static host forwarding /api to the API. |
+| `npm start`         | Run the compiled API and worker. The client build needs a static host forwarding /api to the API. |
 
 The [foundation tests](server/tests/foundation.test.ts) cover HTTP readiness, raw-body handling and configuration. See the [database verification checklist](docs/data-model.md#database-verification) for checks that require MongoDB.

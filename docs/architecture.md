@@ -4,7 +4,7 @@ A customer pays ₹499 for 100 credits. The gateway receives HTTP 200, then the 
 
 ## Startup and readiness
 
-The current application exposes a status page and a health endpoint. The four Mongoose models define how payment records will be stored.
+The API and background worker share one MongoDB connection.
 
 1. [Server startup](../server/src/server.ts) loads the environment. [Configuration validation](../server/src/config/env.ts) selects a database URI and rejects an invalid port or unsafe test database name.
 2. [Database setup](../server/src/config/database.ts) connects to MongoDB and awaits `init()` on every registered model. Startup stops if initialization fails.
@@ -16,9 +16,9 @@ The current application exposes a status page and a health endpoint. The four Mo
 | HTTP 200 with `{"status":"ok"}`          | Mongoose reports a connected state. This check does not run a payment or query the ledger. |
 | HTTP 503 with `{"status":"unavailable"}` | The API is running and Mongoose reports that the connection is unavailable.                |
 
-## Planned purchase flow
+## Purchase flow
 
-Phase 3 implements the receiver through the HTTP acknowledgement. The simulator and worker in this diagram are planned.
+Phase 3 implements the receiver through the HTTP acknowledgement. Phase 4 handles fulfilment. The simulator in this diagram is planned.
 
 ```mermaid
 sequenceDiagram
@@ -40,6 +40,14 @@ sequenceDiagram
 
 The receiver acknowledges a matching redelivery without resetting processing state. A reused event ID with conflicting details returns 409. If the write outcome is uncertain, the receiver returns 503 so the sender can retry safely.
 
+## Worker lifecycle
+
+[Polling](../server/src/worker/poll.ts) starts after database initialization and the HTTP listening event. One poll handles at most one event. After work the next poll runs on the next timer turn. An empty queue, disconnected database or poll exception delays the next check by two seconds. On SIGINT or SIGTERM the server cancels future polls and stops accepting requests. It waits for the current poll and HTTP requests before disconnecting MongoDB.
+
+[The queue](../server/src/worker/queue.ts) first tries to reclaim the oldest expired lease. Otherwise it atomically claims the earliest due `PENDING` or `RETRYING` event, increments its attempt count and removes the schedule. Each claim sets a fresh token and a 30-second deadline. Event updates require the same event, cycle, attempt, token, `PROCESSING` state and an unexpired deadline.
+
+The receiver has already checked capture status. [Fulfilment](../server/src/worker/fulfilment.ts) verifies the amount in paise and currency against the order and takes the recipient and quantity from that order. A missing order, mismatched terms or conflicting grant fails immediately. A temporary failure schedules a retry in MongoDB after five seconds, then ten seconds. On an uncertain third attempt the worker checks the ledger again without inserting. There is no fourth attempt.
+
 ## Crash after a grant
 
 Suppose the worker writes a grant for `order_456` and crashes before updating the event. The ledger already contains 100 credits. The event still says `PROCESSING`.
@@ -48,6 +56,12 @@ Suppose the worker writes a grant for `order_456` and crashes before updating th
 2. Recovery checks the grant against the order, payment, user and credit quantity, even on the last permitted attempt.
 3. A match lets recovery complete the event with the original grant. A conflict goes to investigation. The customer keeps exactly 100 credits in the matching case.
 
-For temporary failures without a grant, the planned retry delays are five seconds and ten seconds. After three failed attempts the event moves to `FAILED`. An operator can replay a failed event after fixing the cause. Replay starts a new cycle and preserves earlier attempts.
+Recovery restores missing history and marks unfinished work `INTERRUPTED`. If the attempt already finished, recovery reads its outcome by event, cycle and attempt number. A stored permanent failure such as `UNKNOWN_ORDER` survives later order creation unless a matching grant proves fulfilment. While both budgets remain, interrupted work with no visible grant can return to `PENDING`.
+
+After the third attempt, a missing grant or unavailable ledger leaves the event in `PROCESSING` until its lease expires. Each reclaim uses a fresh 30-second lease and checks the ledger without inserting credits. Recovery stops deferring at `recoveryCount = 3`, including any recoveries already used earlier in the cycle. A matching grant completes the event. Otherwise a successful empty read yields `MISSING_GRANT` and an inconclusive read yields `TEMPORARY_ERROR`. If history remains unavailable at the limit, the worker logs the gap and relies on the order and ledger.
+
+If the final update fails or its owner crashes, the next owner can repeat settlement at the capped count. A grant that lands after the last check can still require manual investigation. See ADR-010 in the [decision log](decision.md).
+
+The unit tests use mocked database operations and timers. Live index enforcement, concurrent database writes and process crashes require separate MongoDB verification. Manual replay is outside Phase 4.
 
 See the [data model](data-model.md) for the fields involved and the [decision log](decision.md) for the trade-offs.
