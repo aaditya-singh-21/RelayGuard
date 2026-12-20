@@ -318,3 +318,45 @@ header {
     font-size: 22px;
   }
 }
+.stack,
+.account,
+.loginBox {
+  display: grid;
+  gap: 18px;
+}
+.account {
+  margin-top: auto;
+  padding: 18px 10px 0;
+  border-top: 1px solid var(--border);
+  overflow-wrap: anywhere;
+  gap: 10px;
+  justify-items: start;
+}
+.login {
+  display: grid;
+  place-items: center;
+  min-height: 100dvh;
+  padding: 20px;
+}
+.loginBox {
+  width: min(100%, 410px);
+  min-width: 0;
+  padding: clamp(20px, 4vw, 38px);
+  background: white;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  gap: 28px;
+  box-shadow: 0 10px 35px #142d3408;
+}
+.loginBox h1 {
+  font-size: 22px;
+}
+@media (max-width: 800px) {
+  .account {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    padding-top: 10px;
+  }
+}
