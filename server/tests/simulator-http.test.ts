@@ -55,7 +55,7 @@ beforeEach(() => {
   db.findOne.mockImplementation(({ eventId }) => ({ lean: () => events.get(eventId) }));
 });
 
-it("guards every simulator mutation and the future management boundary", async () => {
+it("guards every simulator mutation and the management boundary", async () => {
   const api = request.agent(demo(port));
   const resend = path + "/order_1/deliveries";
   await api.post(path).send({}).expect(401);
@@ -66,7 +66,7 @@ it("guards every simulator mutation and the future management boundary", async (
   await api.post(path).send({}).expect(403);
   await api.post(resend).set("X-CSRF-Token", "invalid").send({}).expect(403);
   await api.patch(path + "/order_1").send({}).expect(403);
-  await api.get("/api/management/events").expect(404);
+  await api.get("/api/management/unknown").expect(404);
   await api.post("/api/management/events").expect(403);
   expect(db.create).not.toHaveBeenCalled();
   expect(db.lookup).not.toHaveBeenCalled();

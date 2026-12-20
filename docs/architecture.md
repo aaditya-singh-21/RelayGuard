@@ -22,7 +22,8 @@ Startup validates the operator settings and waits for the session TTL index on t
 existing MongoDB client before listening. The [session layer](../server/src/auth/session.ts)
 loads a signed, host-only cookie only for auth, management and enabled simulator routes.
 Health and the raw webhook receiver never require a session. Simulator deliveries still
-authenticate with the webhook signature alone. Management has a guard but no handlers.
+authenticate with the webhook signature alone. Management uses the same operator
+guard as the simulator and remains available when demo mode is disabled.
 
 Login accepts JSON, applies a process-local IP limit and runs bcrypt even for an unknown
 email. On success the server regenerates the session ID, generates a random CSRF token
@@ -39,6 +40,28 @@ failure denies access. On storage failure the session layer detaches request sta
 to prevent an automatic save or cookie and returns 503 if headers are still pending.
 Failed logout cannot guarantee revocation. Late save or touch failures produce a
 generic warning without sending a second response. See [API contracts](api.md).
+
+## Management queries and replay
+
+The [management router](../server/src/management/routes.ts) validates each request
+after authentication and readiness checks. [Reads](../server/src/management/reads.ts)
+project public fields. Event detail uses the unique eventId and orderId indexes,
+then checks both orderId and paymentId on the grant. Each grant identifier has
+its own unique index. The nonunique userId index supports per-user grant lookups.
+The unique (eventId, cycle, attemptNumber) index supports ordered history.
+
+Dashboard counts apply the same half-open time range independently to event and
+grant creation. Balances aggregate all grants for one user. Page data and counts
+use matching filters in separate queries, so concurrent writes can change totals
+between reads. Existing status and schedule indexes serve worker claims. Date
+sorting and literal substring searches may require scans or in-memory sorting.
+Phase 7 adds no indexes. Check query plans and concurrent writes on isolated
+MongoDB in Phase 8.
+
+[Replay](../server/src/management/replay.ts) atomically changes a matching FAILED
+cycle to PENDING and makes it immediately due. The worker claims the new cycle
+through ordinary polling, rechecks the order and reconciles existing grants.
+Attempts from earlier cycles remain visible. See ADR-013 in [decisions](decision.md#adr-013--replay-only-the-observed-failed-cycle).
 
 ## Purchase flow
 

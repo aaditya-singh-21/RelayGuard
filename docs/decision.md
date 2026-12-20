@@ -115,7 +115,22 @@ and client so sessions survive application restarts without another service. A f
 to revoke all cookies, including after a credential change.
 
 This supersedes ADR-011's unauthenticated demo controls. Require a session and a
-session-bound CSRF header for simulator writes and future management writes. Leave
+session-bound CSRF header for simulator writes and management writes. Leave
 gateway signatures independent. express-rate-limit counts failed logins by IP in
 one process. Restarts reset the count and replicas would need a shared limiter.
 To roll back, disable demo mode first, rotate the key and keep the API private.
+
+## ADR-013 · Replay only the observed failed cycle
+
+**Accepted · Phase 7**
+
+An operator may act on an old page or repeat a request after a timeout. Matching
+FAILED alone could reopen a later failure. Require the observed cycle and event ID
+in the same conditional update. Increment the cycle, reset both counters, remove
+the error and lease, and schedule PENDING immediately. A missed update triggers
+only an existence check to distinguish 404 from 409.
+
+Only the worker fulfils purchases. Retaining the payment facts, attempt history
+and ledger lets existing grant uniqueness and reconciliation protect against
+duplicate credits. Disabling the management routes stops new replay requests.
+Previously accepted jobs remain eligible for processing.

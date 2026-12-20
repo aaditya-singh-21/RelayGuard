@@ -4,7 +4,7 @@ Use JSON and the same host throughout. See the [Postman walkthrough](../README.m
 All paths below include the /api prefix. Times in responses are UTC ISO 8601 unless specified.
 Amounts are integer paise. A credit grant is the evidence of fulfilment.
 
-## Implemented through Phase 6
+## Implemented through Phase 7
 
 GET /api/health is public and returns 200 `{"status":"ok"}` or 503
 `{"status":"unavailable"}`. POST /api/webhooks/razorpay uses the raw body,
@@ -89,10 +89,10 @@ receiver result or subsequent worker outcome.
 Paired deliveries stop if the first does not return 200. Receiver storage uncertainty
 appears as 503 inside the report. Resending an existing ID never resets processing.
 
-## Proposed Phase 7 only
+## Management and manual recovery
 
-No management handlers exist yet. Today an authorized request passing the guard reaches
-404. The following contracts all require the operator session, plus CSRF on POST.
+All seven routes require the operator session and ready storage. POST also requires
+the session CSRF header. Management works independently of demo mode.
 Apply the same JSON error format and common statuses above. Reject unknown parameters,
 invalid IDs, dates or pagination with 400. Use 503 for unavailable storage. Missing
 individual resources return 404. Empty lists return 200 with an empty items array.
@@ -118,7 +118,7 @@ by grant creation time. Return 200 with all status buckets, including zeroes.
 
 List with date range on createdAt, optional status (one dashboard bucket), orderId,
 paymentId and q (1–128 characters, literal case-insensitive substring of event,
-payment or order ID). Sort newest createdAt first then eventId ascending. Return
+payment or order ID, excluding NUL). Sort newest createdAt first then eventId ascending. Return
 200 with the list envelope and event objects as below.
 
 ### GET /api/management/events/:eventId
@@ -134,7 +134,7 @@ add these two keys to the event fields shown in the list.
   does not qualify. Read the ledger independently of event status.
 
 Use 503 for failed lookups. Fetch history separately from the attempts endpoint.
-For an unknown order with no matching grant, the proposed response is
+For an unknown order with no matching grant, the response looks like this
 
 ```json
 {
@@ -169,6 +169,17 @@ finishedAt and errorCode may be null.
 ### POST /api/management/events/:eventId/replay
 
 Require X-CSRF-Token and JSON `{"expectedCycle":1}` with a positive integer.
+Use the cycle from a fresh event detail response. The incremented cycle must
+fit in a JavaScript safe integer. For example, with the operator cookie set,
+
+```http
+POST /api/management/events/evt_1/replay HTTP/1.1
+Content-Type: application/json
+X-CSRF-Token: {{csrf}}
+
+{"expectedCycle":1}
+```
+
 One atomic update must match eventId, status FAILED and the expected cycle. Increment
 cycle once, set status PENDING, reset attemptCount and recoveryCount to zero,
 set nextAttemptAt to now and clear lastError, lockToken and lockedUntil. Preserve
@@ -179,6 +190,8 @@ Return 202 `{"eventId":"evt_1","status":"PENDING","cycle":2,"attemptCount":0,"re
 for the queued transition. Return 404 for an unknown event or 409
 `{"error":"Event is not replayable"}` for a stale cycle, non-failed state or
 losing concurrent request. Never reset an in-progress cycle.
+After a timeout or 503, check detail and history before deciding whether to
+retry. A 202 confirms queueing. Check the ledger for fulfilment.
 
 ### GET /api/management/credits/grants
 

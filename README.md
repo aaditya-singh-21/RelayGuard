@@ -8,13 +8,13 @@ The React status page polls Express every two seconds. Phase 2 adds Mongoose mod
 
 Alongside `GET /api/health`, Phase 3 adds `POST /api/webhooks/razorpay`. Send a JSON `payment.captured` event with `X-Razorpay-Signature` and `X-Razorpay-Event-Id`. A 200 confirms storage or a matching redelivery.
 
-Phase 4 starts a serial worker automatically with the API. It processes existing due events as well as new arrivals. A matching order must already exist. Unknown orders fail immediately. The worker checks purchase terms, grants credits once per order and recovers expired claims. See [worker lifecycle](docs/architecture.md#worker-lifecycle) for retries and shutdown. Phase 5 adds an optional payment simulator. Phase 6 protects it with a single operator login. Manual replay is proposed for Phase 7.
+Phase 4 starts a serial worker automatically with the API. It processes existing due events as well as new arrivals. A matching order must already exist. Unknown orders fail immediately. The worker checks purchase terms, grants credits once per order and recovers expired claims. See [worker lifecycle](docs/architecture.md#worker-lifecycle) for retries and shutdown. Phase 5 adds an optional payment simulator. Phase 6 protects it with a single operator login. Phase 7 lets the operator inspect events, attempts and credit grants and replay a failed cycle.
 
 ## Documentation
 
 | Guide                                | Question it answers                                                         |
 | ------------------------------------ | --------------------------------------------------------------------------- |
-| [API](docs/api.md) | Which routes work today and which are proposed for Phase 7? |
+| [API](docs/api.md) | How do I authenticate, filter events and replay a failure? |
 | [Architecture](docs/architecture.md) | What runs today, and how will a ₹499 purchase survive a crash?              |
 | [Decision log](docs/decision.md)     | Why did we choose this design, and what would make us reconsider it?        |
 | [Data model](docs/data-model.md)     | Which fields identify a purchase, and which duplicates does MongoDB reject? |
@@ -83,7 +83,7 @@ Set `DEMO_MODE=true` and a private local webhook secret in `server/.env`. Run
    Postman variables. Keep the cookie jar enabled. Never export secrets or saved login bodies.
 3. Expect 200. Save the returned `csrfToken` privately as `csrf`. GET `{{origin}}/api/auth/me`
    should return the same operator and token, even after a server restart within 30 minutes.
-4. Set `X-CSRF-Token: {{csrf}}` on every simulator request and logout. Try omitting it
+4. Set `X-CSRF-Token: {{csrf}}` on every simulator request, replay and logout. Try omitting it
    once after login to verify 403. After testing, POST `{{origin}}/api/auth/logout`
    with the header and no body. Verify 200 then 401 on me. Log in again after expiry.
 
@@ -110,6 +110,22 @@ Even a 200 only confirms receipt. Verify fulfilment in the credit ledger.
 For paired sends the second request requires a 200 on the original. To resend after restart,
 **POST** `{{base}}/{{orderId}}/deliveries` with `{}` for the original or any scenario above.
 Resending an existing event never resets its state. A fresh event is separate work.
+
+### Inspect and replay a failed purchase
+
+1. While logged in, POST `{{base}}` with `{"failureMode":"PERSISTENT"}`. Save
+   `original.eventId` and `original.orderId` as `eventId` and `orderId`.
+   Set `mgmt` to `{{origin}}/api/management`. Only the simulator steps need demo mode.
+2. GET `{{mgmt}}/dashboard` and `{{mgmt}}/events?orderId={{orderId}}`.
+   Wait for FAILED after retries and recovery. GET `{{mgmt}}/events/{{eventId}}`
+   and `{{mgmt}}/events/{{eventId}}/attempts`. Record the current cycle.
+3. PATCH `{{base}}/{{orderId}}` with `{"failureMode":"NORMAL"}` to remove the
+   simulated failure. POST `{{mgmt}}/events/{{eventId}}/replay` with the CSRF
+   header and raw JSON `{"expectedCycle":1}`, substituting the observed cycle.
+   Expect 202 with the next cycle. Repeating the same body should return 409.
+4. Refresh detail until COMPLETED. Check attempts across both cycles and GET
+   `{{mgmt}}/credits/grants?orderId={{orderId}}` for one grant. GET
+   `{{mgmt}}/credits/balances/demo_user` for totals across all purchases.
 
 ### Manual database checks
 

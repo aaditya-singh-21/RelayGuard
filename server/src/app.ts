@@ -2,6 +2,7 @@ import express, { type ErrorRequestHandler } from "express";
 import { pinoHttp } from "pino-http";
 import type { operatorAuth } from "./auth/routes.js";
 import { logger } from "./config/logger.js";
+import { management } from "./management/routes.js";
 import { razorpayReceiver } from "./webhooks/razorpay.js";
 
 export function createApp(
@@ -34,13 +35,13 @@ export function createApp(
   );
   app.use(express.json());
   app.use("/api/auth", auth.routes);
-  app.use("/api/management", auth.protect);
+  const requireReady: express.RequestHandler = (_req, res, next) => {
+    if (!isReady()) return res.status(503).json({ error: "Storage unavailable" });
+    next();
+  };
+  app.use("/api/management", auth.protect, requireReady, management);
 
   if (simulator) {
-    const requireReady: express.RequestHandler = (_req, res, next) => {
-      if (!isReady()) return res.status(503).json({ error: "Storage unavailable" });
-      next();
-    };
     app.use("/api/simulator", auth.protect, requireReady, simulator);
   }
 

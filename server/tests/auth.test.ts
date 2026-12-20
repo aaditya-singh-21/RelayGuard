@@ -76,7 +76,9 @@ it.each(["set", "touch"] as const)("handles a late %s failure once", async opera
     res.json = () => { secondResponse(); return res; };
     res.end("sent");
   });
-  vi.spyOn(store, operation).mockImplementationOnce((_id, _data, done) => {
+  vi.spyOn(store, operation).mockImplementationOnce((
+    _id: string, _data: session.SessionData, done?: (error?: unknown) => void
+  ) => {
     setImmediate(() => done?.(failure));
   });
   await request(app).get("/").set("Cookie", cookie).expect(200, "sent");
