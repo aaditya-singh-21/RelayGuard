@@ -89,3 +89,17 @@ We limit each cycle to three attempts and stop requeueing at the third recovery.
 An insert can outlive its lease, and a lost acknowledgement can coincide with an unavailable ledger. After the third attempt, use remaining lease expiries for read-only checks. An empty read confirms absence only at that instant. An unavailable read leaves the outcome unknown. Preserve the distinction in the final error and keep any recorded permanent failure unless the grant matches.
 
 The recovery counter saturates at three in the atomic claim. Excluding exhausted leases entirely would strand an event if the final owner crashed. At the cap each owner must try to settle immediately and cannot defer or issue credits. Repeated crashes or failed settlement writes can still cause repeated reclamation until a write succeeds. A terminal event is never automatically reopened, so an arbitrarily late grant can leave its status stale.
+
+## ADR-011 · Exercise receipt and recovery through the existing boundaries
+
+**Accepted · Phase 5 · 2026-12-20**
+
+Send signed loopback HTTP so demonstrations exercise raw bytes, authentication,
+validation and duplicate handling. Persist the original before delivery to support
+restart and uncertain responses. Separate writes keep local MongoDB setup simple
+at the cost of a possible orphan order. The simulator never writes events or grants.
+
+Use the worker's durable attempt count and one optional check before the final lease
+check. This preserves retry budgets and read-only settlement across restarts. Keep
+unauthenticated controls off by default and restrict demo listening to loopback.
+Use an isolated database and disable demo mode on restart to roll back without deleting history.

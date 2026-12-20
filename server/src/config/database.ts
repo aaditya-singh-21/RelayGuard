@@ -2,8 +2,6 @@ import mongoose from "mongoose";
 import "../models/index.js";
 import { logger } from "./logger.js";
 
-mongoose.set("bufferCommands", false);
-
 export async function connectDatabase(uri: string) {
   mongoose.connection.on("error", () =>
     logger.error("Database connection error"),
@@ -12,6 +10,9 @@ export async function connectDatabase(uri: string) {
     logger.warn("Database disconnected"),
   );
   await mongoose.connect(uri, { serverSelectionTimeoutMS: 5000 });
+  // Models registered before connect() need buffering to wait for the database.
+  // Once connected, fail fast on lost connections during normal operations.
+  mongoose.set("bufferCommands", false);
   // Wait for all declared indexes before accepting traffic.
   await Promise.all(
     Object.values(mongoose.models).map((model) => model.init()),

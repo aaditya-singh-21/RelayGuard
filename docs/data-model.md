@@ -17,11 +17,21 @@ The event and attempt can still be in progress when a grant exists. See [crash r
 
 ## Schema rules
 
-- **Orders** store immutable purchase terms. Amounts use integer paise and currency is restricted to INR. The schema allows positive safe integers for price and quantity. The simulator will select the ₹499 pack.
+- **Orders** store immutable purchase terms. Amounts use integer paise and currency is restricted to INR. The schema allows positive safe integers for price and quantity. The simulator selects the ₹499 pack.
 - **Webhook events** preserve incoming identifiers, amount and currency. A three-letter uppercase currency such as USD passes schema validation so a mismatch with an INR order can be investigated. A new event defaults to `PENDING`, cycle 1, zero attempts and zero recoveries. It is immediately eligible through `nextAttemptAt`.
 - **Claims and errors** belong to the event. `lockToken` identifies the claim, `lockedUntil` sets its expiry and `lastError` holds a code and message. These optional fields may be absent. Consumers should handle missing values.
 - **Grants** store immutable order, payment, user and credit fields. An existing grant must match all four before a later worker can report success.
 - **Attempts** start as `STARTED` with a start time. The other outcomes are `SUCCEEDED`, `FAILED` and `INTERRUPTED`. The worker sets `finishedAt` and records an `errorCode` where applicable.
+
+## Demo purchases
+
+Only demo startup registers [simulator_purchases](../server/src/simulator/purchase.ts).
+Separate unique indexes protect the original UUID-based orderId, paymentId and eventId.
+Those IDs, amountPaise (49900) and currency (INR) are immutable. Only failureMode
+can be edited through the API. The order holds the user and credits. Scenario variants
+are built in memory and never replace the stored original. No secret or signature is saved.
+The order is written first. A second write failure can leave an undelivered order.
+Neither write failure triggers HTTP. A later transport failure leaves both records available.
 
 ## Declared indexes
 

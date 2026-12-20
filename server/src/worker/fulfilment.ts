@@ -6,7 +6,11 @@ export type Result =
   | "UNKNOWN_ORDER" | "AMOUNT_MISMATCH" | "CURRENCY_MISMATCH" | "GRANT_CONFLICT";
 
 // Omitting the lease check makes final recovery strictly read-only.
-export async function fulfil(event: PaymentEvent, ownsLease?: () => Promise<boolean>): Promise<Result> {
+export async function fulfil(
+  event: PaymentEvent,
+  ownsLease?: () => Promise<boolean>,
+  shouldFail?: () => Promise<boolean>,
+): Promise<Result> {
   try {
     const { orderId, paymentId } = event;
     const order = await Order.findOne({ orderId }).lean();
@@ -26,6 +30,8 @@ export async function fulfil(event: PaymentEvent, ownsLease?: () => Promise<bool
     const existing = await reconcile();
     if (existing) return existing;
     if (!ownsLease) return "MISSING_GRANT";
+    // Keep the last ownership check after any asynchronous demo lookup.
+    if (shouldFail && await shouldFail()) return "TEMPORARY_ERROR";
     if (!(await ownsLease())) return "LEASE_LOST";
 
     try {

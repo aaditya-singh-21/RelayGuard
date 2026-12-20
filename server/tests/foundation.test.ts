@@ -36,6 +36,14 @@ describe("configuration", () => {
 
   const base = { MONGODB_URI, RAZORPAY_WEBHOOK_SECRET: " test-secret " };
 
+  it("only enables demo controls with an explicit true", () => {
+    expect(readConfig({ ...base, DEMO_MODE: "false" }).demoMode).toBe(false);
+    expect(readConfig({ ...base, DEMO_MODE: "true" }).demoMode).toBe(true);
+    for (const DEMO_MODE of ["", "1", "TRUE", "yes"]) {
+      expect(() => readConfig({ ...base, DEMO_MODE })).toThrow("DEMO_MODE");
+    }
+  });
+
   it("rejects unacknowledged writes in both URIs and preserves stronger concerns", () => {
     expect(() => readConfig({ ...base, MONGODB_URI: MONGODB_URI + "?w=0" }))
       .toThrow("MONGODB_URI");
@@ -56,6 +64,7 @@ describe("configuration", () => {
   it("selects the correct URI and preserves secret bytes", () => {
     const env = { ...base, MONGODB_TEST_URI };
     expect(readConfig(env)).toEqual({
+      demoMode: false,
       port: 4000, mongoUri: MONGODB_URI, webhookSecret: base.RAZORPAY_WEBHOOK_SECRET,
     });
     expect(readConfig({ ...env, NODE_ENV: "test" }).mongoUri).toBe(

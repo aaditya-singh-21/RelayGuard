@@ -35,8 +35,10 @@ async function settle(claim: Claim, result: Exclude<Result, "LEASE_LOST">) {
   return release(claim, { status: "FAILED", lastError });
 }
 
+export type FailureCheck = (orderId: string, attemptCount: number) => Promise<boolean>;
+
 // Process at most one claim. Database errors leave the lease available for recovery.
-export async function processOne() {
+export async function processOne(shouldFail?: FailureCheck) {
   const claim = await claimOne();
   if (!claim) return false;
   if (!(await ownsLease(claim))) return true;
@@ -59,7 +61,8 @@ export async function processOne() {
   }
 
   await recordStart(claim);
-  let result = await fulfil(claim, () => ownsLease(claim));
+  const check = shouldFail ? () => shouldFail(claim.orderId, claim.attemptCount) : undefined;
+  let result = await fulfil(claim, () => ownsLease(claim), check);
   if (result === "TEMPORARY_ERROR" && claim.attemptCount === maxAttempts) {
     // A timed-out insert may have succeeded. Never insert a fourth time.
     result = await fulfil(claim);

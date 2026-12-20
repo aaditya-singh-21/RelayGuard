@@ -18,7 +18,12 @@ The API and background worker share one MongoDB connection.
 
 ## Purchase flow
 
-Phase 3 implements the receiver through the HTTP acknowledgement. Phase 4 handles fulfilment. The simulator in this diagram is planned.
+Phase 5 adds a demo-only sender to the Phase 3 receiver and Phase 4 worker.
+Startup loads the simulator model before index initialization only when enabled.
+The router sits after JSON parsing, separate from the raw webhook route.
+It signs the exact bytes sent with HMAC-SHA256 and supplies the event ID separately.
+Requests target only the configured port on 127.0.0.1 at `/api/webhooks/razorpay`,
+with a five-second deadline and no redirects. Responses expose IDs and safe outcomes.
 
 ```mermaid
 sequenceDiagram
@@ -27,6 +32,7 @@ sequenceDiagram
     participant D as MongoDB
     participant W as Worker
     S->>D: Create order for 49,900 paise and 100 credits
+    S->>D: Save original delivery and failure mode
     S->>R: Send signed payment.captured
     R->>R: Verify original bytes and validate payment fields
     R->>D: Insert PENDING event
@@ -41,6 +47,13 @@ sequenceDiagram
 The receiver acknowledges a matching redelivery without resetting processing state. A reused event ID with conflicting details returns 409. If the write outcome is uncertain, the receiver returns 503 so the sender can retry safely.
 
 ## Worker lifecycle
+
+In demo mode, after validation and grant reconciliation, a new grant candidate triggers
+one purchase lookup by order ID. TEMPORARY fails only durable attempt one of an event.
+PERSISTENT fails every eligible attempt. Both use TEMPORARY_ERROR. NORMAL or a missing
+record allows the usual lease check and insert. A lookup error follows the existing
+transient error path. Recovery and existing grants bypass injection. A mode change
+affects the next lookup and cannot interrupt an insert already underway.
 
 [Polling](../server/src/worker/poll.ts) starts after database initialization and the HTTP listening event. One poll handles at most one event. After work the next poll runs on the next timer turn. An empty queue, disconnected database or poll exception delays the next check by two seconds. On SIGINT or SIGTERM the server cancels future polls and stops accepting requests. It waits for the current poll and HTTP requests before disconnecting MongoDB.
 

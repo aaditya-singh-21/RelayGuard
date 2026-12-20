@@ -23,11 +23,18 @@ async function start() {
     return;
   }
 
+  const simulator = config.demoMode
+    ? (await import("./simulator/routes.js")).simulatorRouter(config.port, config.webhookSecret)
+    : undefined;
+  const shouldFail = config.demoMode
+    ? (await import("./simulator/failure.js")).shouldFail
+    : undefined;
   await connectDatabase(config.mongoUri);
-  const server = createApp(databaseReady, config.webhookSecret).listen(config.port);
+  const app = createApp(databaseReady, config.webhookSecret, simulator);
+  const server = config.demoMode ? app.listen(config.port, "127.0.0.1") : app.listen(config.port);
   await once(server, "listening");
   logger.info({ port: config.port }, "RelayGuard API listening");
-  const stopWorker = startWorker();
+  const stopWorker = startWorker(shouldFail);
 
   let stopping = false;
   function shutdown() {

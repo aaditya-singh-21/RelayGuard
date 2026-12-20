@@ -3,7 +3,7 @@ import { pinoHttp } from "pino-http";
 import { logger } from "./config/logger.js";
 import { razorpayReceiver } from "./webhooks/razorpay.js";
 
-export function createApp(isReady: () => boolean, webhookSecret: string) {
+export function createApp(isReady: () => boolean, webhookSecret: string, simulator?: express.Router) {
   const app = express();
   app.disable("x-powered-by");
   // Log only request identity and outcome. URLs, headers and bodies can contain secrets.
@@ -26,6 +26,14 @@ export function createApp(isReady: () => boolean, webhookSecret: string) {
     razorpayReceiver(isReady, webhookSecret),
   );
   app.use(express.json());
+
+  if (simulator) {
+    // Future operator authorization belongs at this shared boundary.
+    app.use("/api/simulator", (_req, res, next) => {
+      if (!isReady()) return res.status(503).json({ error: "Storage unavailable" });
+      next();
+    }, simulator);
+  }
 
   app.get("/api/health", (_req, res) => {
     const ready = isReady();

@@ -13,6 +13,7 @@ const uri = z
     return true;
   });
 const schema = z.object({
+  DEMO_MODE: z.enum(["true", "false"]).default("false"),
   NODE_ENV: z
     .enum(["development", "test", "production"])
     .default("development"),
@@ -43,5 +44,8 @@ export function readConfig(env: NodeJS.ProcessEnv) {
   }
   const mongoUri = NODE_ENV === "test" ? MONGODB_TEST_URI : MONGODB_URI;
   if (!mongoUri) throw new Error("Test mode requires MONGODB_TEST_URI");
-  return { port: PORT, mongoUri, webhookSecret: result.data.RAZORPAY_WEBHOOK_SECRET };
+  return {
+    port: PORT, mongoUri, webhookSecret: result.data.RAZORPAY_WEBHOOK_SECRET,
+    demoMode: result.data.DEMO_MODE === "true",
+  };
 }

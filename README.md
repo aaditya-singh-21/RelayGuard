@@ -8,7 +8,7 @@ The React status page polls Express every two seconds. Phase 2 adds Mongoose mod
 
 Alongside `GET /api/health`, Phase 3 adds `POST /api/webhooks/razorpay`. Send a JSON `payment.captured` event with `X-Razorpay-Signature` and `X-Razorpay-Event-Id`. A 200 confirms storage or a matching redelivery.
 
-Phase 4 starts a serial worker automatically with the API. It processes existing due events as well as new arrivals. A matching order must already exist. Unknown orders fail immediately. The worker checks purchase terms, grants credits once per order and recovers expired claims. See [worker lifecycle](docs/architecture.md#worker-lifecycle) for retries and shutdown. The simulator, operator authentication and manual replay remain planned.
+Phase 4 starts a serial worker automatically with the API. It processes existing due events as well as new arrivals. A matching order must already exist. Unknown orders fail immediately. The worker checks purchase terms, grants credits once per order and recovers expired claims. See [worker lifecycle](docs/architecture.md#worker-lifecycle) for retries and shutdown. Phase 5 adds an optional payment simulator. Operator authentication and manual replay remain planned.
 
 ## Documentation
 
@@ -32,13 +32,63 @@ Edit `server/.env` before starting. The example targets local MongoDB. For Atlas
 | Variable           | Meaning                                                                                                     |
 | ------------------ | ----------------------------------------------------------------------------------------------------------- |
 | `MONGODB_URI`      | Required normal connection. The database name cannot end in `_test`.                                        |
-| `RAZORPAY_WEBHOOK_SECRET` | Required server-only signing secret. For the planned payment simulator, generate a random secret locally and use the same value for signing and verification. No real Razorpay account is required. |
+| `RAZORPAY_WEBHOOK_SECRET` | Required server-only signing secret. For the payment simulator, generate a random secret locally and use the same value for signing and verification. No real Razorpay account is required. |
+| `DEMO_MODE` | `false` by default. Only `true` enables the local simulator and worker failure injection. |
 | `MONGODB_TEST_URI` | Required in test mode. The database name must end in `_test`. Test mode never falls back to the normal URI. |
 | `PORT`             | API port, default 4000. Vite reads this setting for its proxy. Restart both processes after changes.        |
 
 Include an explicit database name using letters, digits, underscores or hyphens. Use a separate database user limited to the test database when running database tests.
 
 Run `npm run dev` and open the local URL printed by Vite. A successful `GET /api/health` returns HTTP 200 and `{"status":"ok"}`. The API returns 503 when Mongoose reports a lost connection. If the initial connection fails, the API never opens its port. Check the server logs, database availability, credentials and Atlas network access.
+
+## Phase 5 Postman walkthrough
+
+Use an isolated database such as `mongodb://127.0.0.1:27017/relayguard_demo` for `MONGODB_URI`.
+Set `DEMO_MODE=true` and a private local webhook secret in `server/.env`. Run
+`npm run dev -w server`. Demo mode binds the API to IPv4 loopback. These controls have
+**no authentication**. Keep the API and any development proxy private.
+
+In Postman set `base` to `http://127.0.0.1:4000/api/simulator/purchases` (adjust PORT).
+Send **POST** `{{base}}` with Body → raw → JSON. No signature header is needed in Postman.
+Each request buys 100 credits for ₹499 for `demo_user`. A 201 means the purchase was saved.
+Copy `original.orderId` into `orderId`. Check each entry in `deliveries` for the sent
+IDs and receiver HTTP status. A null status means transport failed and receipt is uncertain.
+Even a 200 only confirms receipt. Verify fulfilment in the credit ledger.
+
+| JSON body | Receiver HTTP | Expected outcome with normal processing |
+| --- | --- | --- |
+| `{}` or `{"scenario":"normal"}` | 200 | One event and one grant |
+| `{"scenario":"duplicate"}` | 200, 200 | Identical redelivery, one event |
+| `{"scenario":"concurrent"}` | Ten 200s | Ten parallel sends, one event and one grant |
+| `{"scenario":"new-event"}` | 200, 200 | Two event IDs for one payment, one grant |
+| `{"scenario":"invalid-signature"}` | 401 | No event |
+| `{"scenario":"malformed-json"}` | 400 | Valid signature over invalid JSON, no event |
+| `{"scenario":"conflict"}` | 200, 409 | Changed amount rejected, original can complete |
+| `{"scenario":"wrong-amount"}` | 200 | Fresh event fails with AMOUNT_MISMATCH |
+| `{"scenario":"wrong-currency"}` | 200 | Fresh event fails with CURRENCY_MISMATCH |
+| `{"scenario":"unknown-order"}` | 200 | Fresh event fails with UNKNOWN_ORDER |
+
+For paired sends the second request requires a 200 on the original. To resend after restart,
+**POST** `{{base}}/{{orderId}}/deliveries` with `{}` for the original or any scenario above.
+Resending an existing event never resets its state. A fresh event is separate work.
+
+### Manual database checks
+
+1. Create a concurrent purchase. In MongoDB filter `webhook_events` and `credit_grants` by
+   the returned order ID. Expect one completed event and one 100-credit grant. Restart
+   the API, resend the original and confirm the same IDs and unchanged counts.
+2. Create with `{"failureMode":"TEMPORARY"}`. Check `processing_attempts` by event ID.
+   Expect one failed attempt, then success after the five-second retry delay.
+3. Create with `{"failureMode":"PERSISTENT"}`. During RETRYING send **PATCH**
+   `{{base}}/{{orderId}}` with `{"failureMode":"NORMAL"}` to allow the next attempt.
+   PATCH accepts only failureMode, with NORMAL, TEMPORARY or PERSISTENT.
+4. Leave a separate persistent purchase unchanged. Expect three failed attempts with
+   five- and ten-second delays. Allow up to three further 30-second lease expiries plus
+   polling time for read-only recovery. With an empty available ledger expect FAILED,
+   MISSING_GRANT and zero grants. Switching to NORMAL cannot reopen a terminal event.
+
+Restart with `DEMO_MODE=false` to remove controls and injection. Stored history remains
+and the worker continues processing eligible events.
 
 ## Development commands
 
