@@ -103,3 +103,19 @@ Use the worker's durable attempt count and one optional check before the final l
 check. This preserves retry budgets and read-only settlement across restarts. Keep
 unauthenticated controls off by default and restrict demo listening to loopback.
 Use an isolated database and disable demo mode on restart to roll back without deleting history.
+
+## ADR-012 · Keep operator sessions in the application database
+
+**Accepted · Phase 6**
+
+One configured email and bcrypt hash cover the operator workflow. express-session
+handles signed IDs, rotation and logout. connect-mongo reuses the selected database
+and client so sessions survive application restarts without another service. A fixed
+30-minute deadline bounds access even if cleanup runs late. Rotate the signing key
+to revoke all cookies, including after a credential change.
+
+This supersedes ADR-011's unauthenticated demo controls. Require a session and a
+session-bound CSRF header for simulator writes and future management writes. Leave
+gateway signatures independent. express-rate-limit counts failed logins by IP in
+one process. Restarts reset the count and replicas would need a shared limiter.
+To roll back, disable demo mode first, rotate the key and keep the API private.

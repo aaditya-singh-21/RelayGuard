@@ -2,6 +2,7 @@ import { once } from "node:events";
 import request from "supertest";
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { createApp } from "../src/app.js";
+import { credentials, testAuth } from "./auth-helper.js";
 import { simulatorRouter } from "../src/simulator/routes.js";
 import type { PaymentEvent } from "../src/webhooks/payment.js";
 
@@ -16,7 +17,7 @@ vi.mock("../src/simulator/purchase.js", async (original) => ({
 }));
 
 const secret = "loopback-test-secret";
-const receiver = createApp(() => true, secret);
+const receiver = createApp(() => true, secret, testAuth());
 const server = receiver.listen(0, "127.0.0.1");
 const path = "/api/simulator/purchases";
 const original = {
@@ -24,8 +25,14 @@ const original = {
   amountPaise: 49900, currency: "INR", failureMode: "NORMAL",
 };
 const events = new Map<string, PaymentEvent>();
-function client(port: number, ready = true) {
-  return request(createApp(() => ready, secret, simulatorRouter(port, secret)));
+function demo(port: number, ready = true) {
+  return createApp(() => ready, secret, testAuth(), simulatorRouter(port, secret));
+}
+async function client(port: number, ready = true) {
+  const api = request.agent(demo(port, ready));
+  const login = await api.post("/api/auth/login").send(credentials).expect(200);
+  api.set("X-CSRF-Token", login.body.csrfToken);
+  return api;
 }
 let port: number;
 beforeAll(async () => {
@@ -48,13 +55,37 @@ beforeEach(() => {
   db.findOne.mockImplementation(({ eventId }) => ({ lean: () => events.get(eventId) }));
 });
 
+it("guards every simulator mutation and the future management boundary", async () => {
+  const api = request.agent(demo(port));
+  const resend = path + "/order_1/deliveries";
+  await api.post(path).send({}).expect(401);
+  await api.post(resend).send({}).expect(401);
+  await api.patch(path + "/order_1").send({}).expect(401);
+  await api.get("/api/management/events").expect(401);
+  await api.post("/api/auth/login").send(credentials).expect(200);
+  await api.post(path).send({}).expect(403);
+  await api.post(resend).set("X-CSRF-Token", "invalid").send({}).expect(403);
+  await api.patch(path + "/order_1").send({}).expect(403);
+  await api.get("/api/management/events").expect(404);
+  await api.post("/api/management/events").expect(403);
+  expect(db.create).not.toHaveBeenCalled();
+  expect(db.lookup).not.toHaveBeenCalled();
+  expect(db.update).not.toHaveBeenCalled();
+});
+
+it("keeps demo routes absent even after login when disabled", async () => {
+  const api = request.agent(receiver);
+  const login = await api.post("/api/auth/login").send(credentials).expect(200);
+  await api.post(path).set("X-CSRF-Token", login.body.csrfToken).send({}).expect(404);
+});
+
 it.each([
   ["normal", [200], 1], ["duplicate", [200, 200], 1],
   ["concurrent", Array(10).fill(200), 1], ["new-event", [200, 200], 2],
   ["invalid-signature", [401], 0], ["malformed-json", [400], 0],
   ["conflict", [200, 409], 1],
 ] as const)("delivers %s through the real receiver", async (scenario, statuses, count) => {
-  const res = await client(port).post(path).send({ scenario }).expect(201);
+  const res = await (await client(port)).post(path).send({ scenario }).expect(201);
   expect(res.body.deliveries.map((d: { status: number }) => d.status)).toEqual(statuses);
   expect(events.size).toBe(count);
   for (const event of events.values()) {
@@ -66,7 +97,7 @@ it.each([
 
 it.each(["wrong-amount", "wrong-currency", "unknown-order"])(
   "isolates %s from the stored original", async (scenario) => {
-    const api = client(port);
+    const api = await client(port);
     const res = await api.post(path).send({ scenario }).expect(201);
     const sent = res.body.deliveries[0];
     expect(sent.eventId).not.toBe(original.eventId);
@@ -84,8 +115,8 @@ it.each(["wrong-amount", "wrong-currency", "unknown-order"])(
 
 it("limits controls to ready demo instances and validated inputs", async () => {
   await request(receiver).post(path).send({}).expect(404);
-  await client(port, false).post(path).send({}).expect(503);
-  const api = client(port);
+  await (await client(port, false)).post(path).send({}).expect(503);
+  const api = await client(port);
   for (const body of [{ target: "elsewhere" }, { scenario: "bad" }, { failureMode: true }]) {
     await api.post(path).send(body).expect(400);
   }
@@ -101,17 +132,17 @@ it("limits controls to ready demo instances and validated inputs", async () => {
 
 it("does not deliver after a failed save or seed a conflict after an uncertain write", async () => {
   db.create.mockRejectedValueOnce(new Error(secret));
-  const failure = await client(port).post(path).send({}).expect(500);
+  const failure = await (await client(port)).post(path).send({}).expect(500);
   expect(failure.text).not.toContain(secret);
   expect(db.insertMany).not.toHaveBeenCalled();
   db.insertMany.mockRejectedValueOnce(new Error(secret));
-  const result = await client(port).post(path).send({ scenario: "conflict" }).expect(201);
+  const result = await (await client(port)).post(path).send({ scenario: "conflict" }).expect(201);
   expect(result.body.deliveries).toMatchObject([{ status: 503 }]);
   expect(db.insertMany).toHaveBeenCalledTimes(1);
 });
 
 it("retains resend identifiers on transport failure", async () => {
-  const res = await client(1).post(path).send({}).expect(201);
+  const res = await (await client(1)).post(path).send({}).expect(201);
   expect(res.body).toMatchObject({
     original: { orderId: "order_1", eventId: "evt_1", paymentId: "pay_1" },
     deliveries: [{ status: null, error: "Delivery failed" }],

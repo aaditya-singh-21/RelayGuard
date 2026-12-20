@@ -1,8 +1,10 @@
 import { createHmac } from "node:crypto";
 import express from "express";
+import session from "express-session";
 import request from "supertest";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "../src/app.js";
+import { testAuth } from "./auth-helper.js";
 import { razorpayReceiver } from "../src/webhooks/razorpay.js";
 import { parsePayment, validSignature } from "../src/webhooks/payment.js";
 
@@ -10,7 +12,7 @@ const db = vi.hoisted(() => ({ insertMany: vi.fn(), findOne: vi.fn() }));
 vi.mock("../src/models/webhook-event.js", () => ({ WebhookEvent: db }));
 
 const secret = "test-webhook-secret";
-const app = createApp(() => true, secret);
+const app = createApp(() => true, secret, testAuth());
 const route = "/api/webhooks/razorpay";
 const entity = {
   id: "pay_1", order_id: "order_1", amount: 49900, currency: "INR",
@@ -35,6 +37,17 @@ function send(body = payload(), id = event.eventId, target = app) {
   if (id) post.set("x-razorpay-event-id", id);
   return post.send(body);
 }
+
+it("keeps health and signed raw webhooks independent of a disconnected session store", async () => {
+  const store = new session.MemoryStore();
+  const target = createApp(() => true, secret, testAuth(store));
+  store.emit("disconnect");
+  const cookie = "relayguard.sid=invalid";
+  await request(target).get("/api/auth/me").set("Cookie", cookie).expect(503);
+  await request(target).get("/api/health").set("Cookie", cookie).expect(200);
+  db.insertMany.mockResolvedValueOnce({ acknowledged: true, insertedCount: 1 });
+  await send(payload(), event.eventId, target).set("Cookie", cookie).expect(200);
+});
 
 describe("payment verification", () => {
   it("checks the exact bytes and rejects malformed digests", () => {
@@ -148,7 +161,7 @@ describe("POST /api/webhooks/razorpay", () => {
   });
 
   it("returns 503 for disconnected, failed or unconfirmed storage", async () => {
-    await send(payload(), event.eventId, createApp(() => false, secret)).expect(503);
+    await send(payload(), event.eventId, createApp(() => false, secret, testAuth())).expect(503);
     expect(db.insertMany).not.toHaveBeenCalled();
     db.insertMany.mockRejectedValueOnce(new Error("write timeout"));
     await send().expect(503);

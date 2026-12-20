@@ -1,12 +1,13 @@
 import request from "supertest";
 import { describe, expect, it } from "vitest";
 import { createApp } from "../src/app.js";
+import { testAuth } from "./auth-helper.js";
 import { readConfig } from "../src/config/env.js";
 
 describe("HTTP foundation", () => {
   it("reports current readiness on every request", async () => {
     let ready = true;
-    const app = createApp(() => ready, "test-secret");
+    const app = createApp(() => ready, "test-secret", testAuth());
     await request(app).get("/api/health").expect(200, { status: "ok" });
     ready = false;
     await request(app)
@@ -15,7 +16,7 @@ describe("HTTP foundation", () => {
   });
 
   it("authenticates webhooks before JSON parsing only on the receiver", async () => {
-    const app = createApp(() => true, "test-secret");
+    const app = createApp(() => true, "test-secret", testAuth());
     await request(app)
       .post("/api/webhooks/razorpay")
       .type("json")
@@ -34,7 +35,22 @@ describe("configuration", () => {
   const MONGODB_TEST_URI =
     "mongodb+srv://user:pass@cluster.example/relayguard_test?retryWrites=true";
 
-  const base = { MONGODB_URI, RAZORPAY_WEBHOOK_SECRET: " test-secret " };
+  const base = {
+    MONGODB_URI, RAZORPAY_WEBHOOK_SECRET: " test-secret ",
+    OPERATOR_EMAIL: "Operator@example.org",
+    OPERATOR_PASSWORD_HASH: "$2b$12$" + ".".repeat(53),
+    SESSION_SECRET: "s".repeat(64),
+  };
+
+  it("reports missing or invalid operator settings by name only", () => {
+    for (const key of ["OPERATOR_EMAIL", "OPERATOR_PASSWORD_HASH", "SESSION_SECRET"]) {
+      for (const value of [undefined, "private-invalid-value", " ".repeat(64)]) {
+        expect(() => readConfig({ ...base, [key]: value }))
+          .toThrow(new RegExp("^Invalid configuration: " + key + "$"));
+      }
+    }
+    expect(readConfig({ ...base, NODE_ENV: "production" }).auth.secure).toBe(true);
+  });
 
   it("only enables demo controls with an explicit true", () => {
     expect(readConfig({ ...base, DEMO_MODE: "false" }).demoMode).toBe(false);
@@ -64,6 +80,10 @@ describe("configuration", () => {
   it("selects the correct URI and preserves secret bytes", () => {
     const env = { ...base, MONGODB_TEST_URI };
     expect(readConfig(env)).toEqual({
+      auth: {
+        email: "operator@example.org", passwordHash: base.OPERATOR_PASSWORD_HASH,
+        secret: base.SESSION_SECRET, secure: false,
+      },
       demoMode: false,
       port: 4000, mongoUri: MONGODB_URI, webhookSecret: base.RAZORPAY_WEBHOOK_SECRET,
     });

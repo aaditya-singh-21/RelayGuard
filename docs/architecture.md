@@ -16,6 +16,30 @@ The API and background worker share one MongoDB connection.
 | HTTP 200 with `{"status":"ok"}`          | Mongoose reports a connected state. This check does not run a payment or query the ledger. |
 | HTTP 503 with `{"status":"unavailable"}` | The API is running and Mongoose reports that the connection is unavailable.                |
 
+## Operator access
+
+Startup validates the operator settings and waits for the session TTL index on the
+existing MongoDB client before listening. The [session layer](../server/src/auth/session.ts)
+loads a signed, host-only cookie only for auth, management and enabled simulator routes.
+Health and the raw webhook receiver never require a session. Simulator deliveries still
+authenticate with the webhook signature alone. Management has a guard but no handlers.
+
+Login accepts JSON, applies a process-local IP limit and runs bcrypt even for an unknown
+email. On success the server regenerates the session ID, generates a random CSRF token
+and saves the session before replying. The browser receives an HttpOnly SameSite=Lax
+cookie. Production adds Secure and trusts only loopback proxy hops. The proxy must
+overwrite forwarded client and protocol headers and enforce HTTPS.
+Production rejects HTTP with 403 before loading a session on every route using
+the session layer. Development permits local HTTP.
+
+The guard checks the current operator email and absolute deadline on each request.
+Authenticated writes require the session token in X-CSRF-Token. Keep the browser
+client same-origin. Logout destroys the record and expires the cookie. Session lookup
+failure denies access. On storage failure the session layer detaches request state
+to prevent an automatic save or cookie and returns 503 if headers are still pending.
+Failed logout cannot guarantee revocation. Late save or touch failures produce a
+generic warning without sending a second response. See [API contracts](api.md).
+
 ## Purchase flow
 
 Phase 5 adds a demo-only sender to the Phase 3 receiver and Phase 4 worker.

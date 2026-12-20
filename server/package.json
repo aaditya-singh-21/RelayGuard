@@ -10,15 +10,21 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "bcrypt": "^6.0.0",
+    "connect-mongo": "^6.0.0",
     "dotenv": "^17",
     "express": "^5",
+    "express-rate-limit": "^8.7.6",
+    "express-session": "^1.19.0",
     "mongoose": "^9",
     "pino": "^10",
     "pino-http": "^11",
     "zod": "^4"
   },
   "devDependencies": {
+    "@types/bcrypt": "^6.0.0",
     "@types/express": "^5",
+    "@types/express-session": "^1.19.0",
     "@types/node": "^22",
     "@types/supertest": "^6",
     "supertest": "^7",

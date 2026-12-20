@@ -1,10 +1,17 @@
 import express, { type ErrorRequestHandler } from "express";
 import { pinoHttp } from "pino-http";
+import type { operatorAuth } from "./auth/routes.js";
 import { logger } from "./config/logger.js";
 import { razorpayReceiver } from "./webhooks/razorpay.js";
 
-export function createApp(isReady: () => boolean, webhookSecret: string, simulator?: express.Router) {
+export function createApp(
+  isReady: () => boolean,
+  webhookSecret: string,
+  auth: ReturnType<typeof operatorAuth>,
+  simulator?: express.Router,
+) {
   const app = express();
+  if (auth.secure) app.set("trust proxy", "loopback");
   app.disable("x-powered-by");
   // Log only request identity and outcome. URLs, headers and bodies can contain secrets.
   app.use(
@@ -26,13 +33,15 @@ export function createApp(isReady: () => boolean, webhookSecret: string, simulat
     razorpayReceiver(isReady, webhookSecret),
   );
   app.use(express.json());
+  app.use("/api/auth", auth.routes);
+  app.use("/api/management", auth.protect);
 
   if (simulator) {
-    // Future operator authorization belongs at this shared boundary.
-    app.use("/api/simulator", (_req, res, next) => {
+    const requireReady: express.RequestHandler = (_req, res, next) => {
       if (!isReady()) return res.status(503).json({ error: "Storage unavailable" });
       next();
-    }, simulator);
+    };
+    app.use("/api/simulator", auth.protect, requireReady, simulator);
   }
 
   app.get("/api/health", (_req, res) => {

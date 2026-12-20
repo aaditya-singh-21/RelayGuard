@@ -48,6 +48,16 @@ Each row represents one index, excluding MongoDB's default `_id` index. All list
 | `credit_grants`       | `userId`                        | No     | Find grants for a user's balance.                                               |
 | `processing_attempts` | `eventId, cycle, attemptNumber` | Yes    | Keep one row per attempt. See ADR-009 in the [decision log](decision.md). |
 
+## Operator sessions
+
+The single operator comes from server configuration. No users collection is required.
+connect-mongo stores a session ID as `_id`, a serialized session (cookie metadata,
+operator email, CSRF token and absolute expiry in milliseconds), and an `expires`
+date in `operator_sessions`. Treat these records as sensitive. The password, bcrypt
+hash and cookie signing secret stay out of MongoDB. Startup creates a single-field
+TTL index on `expires` with expireAfterSeconds 0. Cleanup can lag behind the 30-minute
+deadline enforced by the guard. Logout deletes the session without touching payments.
+
 ## Database verification
 
 The foundation tests use controlled readiness. To check actual index creation, start the API in test mode with an isolated `MONGODB_TEST_URI` ending in a database name suffixed with `_test`. In PowerShell, run `$env:NODE_ENV = "test"` followed by `npm run dev -w server` in a fresh terminal. Close that terminal after the check.

@@ -13,6 +13,9 @@ const uri = z
     return true;
   });
 const schema = z.object({
+  OPERATOR_EMAIL: z.string().trim().toLowerCase().pipe(z.email()),
+  OPERATOR_PASSWORD_HASH: z.string().regex(/^\$2[ab]\$1[0-5]\$[./A-Za-z0-9]{53}$/),
+  SESSION_SECRET: z.string().min(32).regex(/^\S+$/),
   DEMO_MODE: z.enum(["true", "false"]).default("false"),
   NODE_ENV: z
     .enum(["development", "test", "production"])
@@ -45,6 +48,12 @@ export function readConfig(env: NodeJS.ProcessEnv) {
   const mongoUri = NODE_ENV === "test" ? MONGODB_TEST_URI : MONGODB_URI;
   if (!mongoUri) throw new Error("Test mode requires MONGODB_TEST_URI");
   return {
+    auth: {
+      email: result.data.OPERATOR_EMAIL,
+      passwordHash: result.data.OPERATOR_PASSWORD_HASH,
+      secret: result.data.SESSION_SECRET,
+      secure: NODE_ENV === "production",
+    },
     port: PORT, mongoUri, webhookSecret: result.data.RAZORPAY_WEBHOOK_SECRET,
     demoMode: result.data.DEMO_MODE === "true",
   };

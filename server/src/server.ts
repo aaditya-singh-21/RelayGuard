@@ -1,6 +1,8 @@
 import dotenv from "dotenv";
 import { once } from "node:events";
 import { createApp } from "./app.js";
+import { operatorAuth } from "./auth/routes.js";
+import { mongoSessions } from "./auth/session.js";
 import { readConfig } from "./config/env.js";
 import {
   connectDatabase,
@@ -30,7 +32,8 @@ async function start() {
     ? (await import("./simulator/failure.js")).shouldFail
     : undefined;
   await connectDatabase(config.mongoUri);
-  const app = createApp(databaseReady, config.webhookSecret, simulator);
+  const auth = operatorAuth(config.auth, await mongoSessions());
+  const app = createApp(databaseReady, config.webhookSecret, auth, simulator);
   const server = config.demoMode ? app.listen(config.port, "127.0.0.1") : app.listen(config.port);
   await once(server, "listening");
   logger.info({ port: config.port }, "RelayGuard API listening");

@@ -8,12 +8,13 @@ The React status page polls Express every two seconds. Phase 2 adds Mongoose mod
 
 Alongside `GET /api/health`, Phase 3 adds `POST /api/webhooks/razorpay`. Send a JSON `payment.captured` event with `X-Razorpay-Signature` and `X-Razorpay-Event-Id`. A 200 confirms storage or a matching redelivery.
 
-Phase 4 starts a serial worker automatically with the API. It processes existing due events as well as new arrivals. A matching order must already exist. Unknown orders fail immediately. The worker checks purchase terms, grants credits once per order and recovers expired claims. See [worker lifecycle](docs/architecture.md#worker-lifecycle) for retries and shutdown. Phase 5 adds an optional payment simulator. Operator authentication and manual replay remain planned.
+Phase 4 starts a serial worker automatically with the API. It processes existing due events as well as new arrivals. A matching order must already exist. Unknown orders fail immediately. The worker checks purchase terms, grants credits once per order and recovers expired claims. See [worker lifecycle](docs/architecture.md#worker-lifecycle) for retries and shutdown. Phase 5 adds an optional payment simulator. Phase 6 protects it with a single operator login. Manual replay is proposed for Phase 7.
 
 ## Documentation
 
 | Guide                                | Question it answers                                                         |
 | ------------------------------------ | --------------------------------------------------------------------------- |
+| [API](docs/api.md) | Which routes work today and which are proposed for Phase 7? |
 | [Architecture](docs/architecture.md) | What runs today, and how will a ₹499 purchase survive a crash?              |
 | [Decision log](docs/decision.md)     | Why did we choose this design, and what would make us reconsider it?        |
 | [Data model](docs/data-model.md)     | Which fields identify a purchase, and which duplicates does MongoDB reject? |
@@ -24,7 +25,7 @@ Use Node.js 22.12 or newer in the 22.x line, npm and a running MongoDB instance 
 
 ```powershell
 npm ci
-Copy-Item server/.env.example server/.env
+if (!(Test-Path server/.env)) { Copy-Item server/.env.example server/.env }
 ```
 
 Edit `server/.env` before starting. The example targets local MongoDB. For Atlas use a URI such as `mongodb+srv://USER:PASSWORD@HOST/relayguard?retryWrites=true` and supply a separate URI for tests. Encode special characters in credentials. Keep credentials out of Git and client variables.
@@ -33,6 +34,9 @@ Edit `server/.env` before starting. The example targets local MongoDB. For Atlas
 | ------------------ | ----------------------------------------------------------------------------------------------------------- |
 | `MONGODB_URI`      | Required normal connection. The database name cannot end in `_test`.                                        |
 | `RAZORPAY_WEBHOOK_SECRET` | Required server-only signing secret. For the payment simulator, generate a random secret locally and use the same value for signing and verification. No real Razorpay account is required. |
+| `OPERATOR_EMAIL` | Required login address, trimmed and lowercased. |
+| `OPERATOR_PASSWORD_HASH` | Required bcrypt hash ($2b$ or $2a$, cost 10–15). Never set a plaintext password here. |
+| `SESSION_SECRET` | Required cookie signing key, at least 32 non-whitespace characters. Generate 32 random bytes independently of the webhook secret. |
 | `DEMO_MODE` | `false` by default. Only `true` enables the local simulator and worker failure injection. |
 | `MONGODB_TEST_URI` | Required in test mode. The database name must end in `_test`. Test mode never falls back to the normal URI. |
 | `PORT`             | API port, default 4000. Vite reads this setting for its proxy. Restart both processes after changes.        |
@@ -41,16 +45,51 @@ Include an explicit database name using letters, digits, underscores or hyphens.
 
 Run `npm run dev` and open the local URL printed by Vite. A successful `GET /api/health` returns HTTP 200 and `{"status":"ok"}`. The API returns 503 when Mongoose reports a lost connection. If the initial connection fails, the API never opens its port. Check the server logs, database availability, credentials and Atlas network access.
 
-## Phase 5 Postman walkthrough
+## Operator setup
+
+Set OPERATOR_EMAIL in your local server configuration. From the repository root after
+npm ci, use PowerShell 7 to set the remaining two values for this terminal without
+printing them or putting your password in shell history. Choose a long unique password.
+
+```powershell
+$password = Read-Host 'Operator password' -AsSecureString
+try {
+  $env:OPERATOR_PASSWORD_HASH = [System.Net.NetworkCredential]::new('', $password).Password |
+    node -e 'const p = require("node:fs").readFileSync(0,"utf8").replace(/\r?\n$/, ""); if (!p || Buffer.byteLength(p)>72) throw Error("Use 1 to 72 UTF-8 bytes"); process.stdout.write(require("bcrypt").hashSync(p,12))'
+  if ($LASTEXITCODE -ne 0) { throw 'Hash generation failed' }
+  $env:SESSION_SECRET = node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("hex"))'
+} finally {
+  $password.Dispose()
+  Remove-Variable password
+}
+```
+
+Run the API from that terminal. Keep the same values across restarts for persistent
+sessions. For deployment use private environment settings, HTTPS and a loopback reverse
+proxy that overwrites forwarded headers. Block direct external access to the API port.
+Production rejects plain HTTP on session routes with 403. Use the HTTP walkthrough
+below only in development. A 503 during logout means revocation is unconfirmed.
+Rotating SESSION_SECRET invalidates cookies. Rotate it when changing the password.
+
+## Authenticated Postman walkthrough
 
 Use an isolated database such as `mongodb://127.0.0.1:27017/relayguard_demo` for `MONGODB_URI`.
 Set `DEMO_MODE=true` and a private local webhook secret in `server/.env`. Run
-`npm run dev -w server`. Demo mode binds the API to IPv4 loopback. These controls have
-**no authentication**. Keep the API and any development proxy private.
+`npm run dev -w server`. Demo mode binds the API to IPv4 loopback. Keep any proxy private.
+
+1. Set `origin` to `http://127.0.0.1:4000`. Use this same hostname throughout.
+   GET `{{origin}}/api/health` should return 200 and GET `{{origin}}/api/auth/me` should return 401 before login.
+2. POST `{{origin}}/api/auth/login` as raw JSON with `email` and `password` using private
+   Postman variables. Keep the cookie jar enabled. Never export secrets or saved login bodies.
+3. Expect 200. Save the returned `csrfToken` privately as `csrf`. GET `{{origin}}/api/auth/me`
+   should return the same operator and token, even after a server restart within 30 minutes.
+4. Set `X-CSRF-Token: {{csrf}}` on every simulator request and logout. Try omitting it
+   once after login to verify 403. After testing, POST `{{origin}}/api/auth/logout`
+   with the header and no body. Verify 200 then 401 on me. Log in again after expiry.
 
 In Postman set `base` to `http://127.0.0.1:4000/api/simulator/purchases` (adjust PORT).
 Send **POST** `{{base}}` with Body → raw → JSON. No signature header is needed in Postman.
-Each request buys 100 credits for ₹499 for `demo_user`. A 201 means the purchase was saved.
+Each creation requests 100 credits for ₹499 for `demo_user`. A 201 means the purchase was saved.
 Copy `original.orderId` into `orderId`. Check each entry in `deliveries` for the sent
 IDs and receiver HTTP status. A null status means transport failed and receipt is uncertain.
 Even a 200 only confirms receipt. Verify fulfilment in the credit ledger.
