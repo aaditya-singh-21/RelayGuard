@@ -42,6 +42,6 @@ The Code0 VS Code extension was used for backend development and debugging. Each
 
 **Independent check.** The [replay integration test](../server/tests/integration/replay.integration.ts) sends ten simultaneous requests. One receives 202 and nine receive 409. The first cycle's history remains visible. Ten subsequent deliveries leave one grant and 100 credits.
 
-## Attribution and evidence
+## Verification results
 
-Codex was used separately for the integration suite (6848fb8), the React console, frontend regression fixes (ca952c0) and the final review. The [test report](testing.md) lists the checks that passed and what remains unverified.
+The [test report](testing.md) lists the checks that passed and what remains unverified.

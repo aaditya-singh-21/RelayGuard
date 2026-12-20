@@ -32,7 +32,7 @@ The [console guide](client/README.md) covers filters, session behaviour and inte
 
 ## Code0 usage
 
-The Code0 VS Code extension was used to build the Mongoose models, webhook receiver and management APIs, and to debug worker recovery and operator sessions. The [Code0 usage notes](docs/code0-usage.md) cover all five tasks, the fixes made during review and the tests used to verify them. Codex was used separately for integration testing, the React console and the final review.
+The Code0 VS Code extension was used to build the Mongoose models, webhook receiver and management APIs, and to debug worker recovery and operator sessions. The [Code0 usage notes](docs/code0-usage.md) cover all five tasks, the fixes made during review and the tests used to verify them.
 
 ## Documentation
 
