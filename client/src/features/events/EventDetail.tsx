@@ -24,6 +24,7 @@ export function grantLabel(e: Detail) {
     g.paymentId !== e.paymentId
   )
     return "Review grant discrepancy";
+  if (e.status === "FAILED") return `Existing grant · ${g.credits} credits`;
   return g.credits + " credits granted";
 }
 export function EventDetail() {

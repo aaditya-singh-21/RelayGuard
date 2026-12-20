@@ -35,6 +35,10 @@ export function ReplayDialog({
     },
   });
   const err = replay.error;
+  const queued =
+    replay.data &&
+    (event.cycle < replay.data.cycle ||
+      (event.cycle === replay.data.cycle && event.status === "PENDING"));
   return (
     <>
       <Dialog.Root
@@ -92,7 +96,7 @@ export function ReplayDialog({
           </Dialog.Content>
         </Dialog.Portal>
       </Dialog.Root>
-      {replay.data && (
+      {queued && (
         <span role="status">HTTP 202 · Cycle {replay.data.cycle} queued</span>
       )}
       {err && (

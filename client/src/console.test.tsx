@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import { MemoryRouter, Routes, Route } from "react-router-dom";
+import { BrowserRouter, MemoryRouter, Routes, Route } from "react-router-dom";
+import { Sandbox } from "@/features/sandbox/Sandbox";
 import { Layout } from "@/app/Layout";
 import { Result } from "@/components/shared";
 import { afterEach, expect, it, vi } from "vitest";
@@ -56,6 +57,11 @@ it("flags conflicting customer evidence", () =>
   expect(
     grantLabel({ ...event, creditGrant: { ...grant, userId: "other" } }),
   ).toContain("discrepancy"));
+it("distinguishes an existing grant from a failed wrong-amount delivery", () => {
+  expect(grantLabel({ ...event, amountPaise: 49901, creditGrant: grant })).toBe(
+    "Existing grant · 100 credits",
+  );
+});
 it("does not assume an order exists", () =>
   expect(grantLabel({ ...event, order: null })).toBe("No matching grant"));
 it("sends the entire last local date and only accepted filters", () => {
@@ -126,6 +132,72 @@ it.each([false, true])(
       });
   },
 );
+
+it("clears the replay acknowledgement once the worker advances", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi
+      .fn()
+      .mockResolvedValueOnce(Response.json(event))
+      .mockResolvedValueOnce(
+        Response.json({ cycle: 5, status: "PENDING" }, { status: 202 }),
+      ),
+  );
+  const client = new QueryClient();
+  const dialog = (current: Detail) => (
+    <QueryClientProvider client={client}>
+      <Token.Provider value="fixture">
+        <ReplayDialog event={current} stale={false} />
+      </Token.Provider>
+    </QueryClientProvider>
+  );
+  const { rerender } = render(dialog(event));
+  const u = userEvent.setup();
+  await u.click(screen.getByText("Replay event"));
+  await u.click(screen.getByText("Confirm replay"));
+  await screen.findByText(/Cycle 5 queued/);
+  rerender(dialog({ ...event, cycle: 5, status: "PENDING" }));
+  expect(screen.queryByText(/Cycle 5 queued/)).toBeTruthy();
+  for (const status of ["PROCESSING", "COMPLETED", "FAILED"] as const) {
+    rerender(dialog({ ...event, cycle: 5, status }));
+    expect(screen.queryByText(/Cycle 5 queued/)).toBeNull();
+  }
+  rerender(dialog({ ...event, cycle: 6, status: "PENDING" }));
+  expect(screen.queryByText(/Cycle 5 queued/)).toBeNull();
+});
+
+it("keeps one history entry when restoring the selected sandbox order", async () => {
+  const client = new QueryClient();
+  client.setQueryData(["session"], { csrfToken: "fixture" });
+  vi.stubGlobal("fetch", async (_url: string, init: RequestInit) =>
+    Response.json(
+      init.method === "PATCH"
+        ? { failureMode: "NORMAL" }
+        : { items: [], total: 0, purchasedCredits: 0 },
+    ),
+  );
+  const previous = window.location.href;
+  window.history.replaceState(null, "", "/sandbox?orderId=order_1");
+  try {
+    render(
+      <BrowserRouter>
+        <QueryClientProvider client={client}>
+          <Token.Provider value="fixture">
+            <Sandbox />
+          </Token.Provider>
+        </QueryClientProvider>
+      </BrowserRouter>,
+    );
+    const length = window.history.length;
+    const u = userEvent.setup();
+    await u.click(screen.getByText("Restore normal processing"));
+    await screen.findByText(/Last confirmed mode · NORMAL/);
+    await u.click(screen.getByText("Select"));
+    expect(window.history.length).toBe(length);
+  } finally {
+    window.history.replaceState(null, "", previous);
+  }
+});
 
 it("can navigate when Chrome returns a promise from scrollTo", async () => {
   const scroll = vi

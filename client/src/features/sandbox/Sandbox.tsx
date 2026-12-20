@@ -300,7 +300,11 @@ export function Sandbox() {
         return;
       client.setQueryData(key(order), data);
       client.setQueryData(["lastOrder"], order);
-      if (window.location.pathname === "/sandbox") change({ orderId: order });
+      if (
+        window.location.pathname === "/sandbox" &&
+        params.get("orderId") !== order
+      )
+        change({ orderId: order });
       refresh(client);
     },
   });
@@ -355,7 +359,7 @@ export function Sandbox() {
                 onSubmit={(e) => {
                   e.preventDefault();
                   const v = String(new FormData(e.currentTarget).get("order"));
-                  change({ orderId: v });
+                  if (params.get("orderId") !== v) change({ orderId: v });
                   op.reset();
                 }}
               >

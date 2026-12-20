@@ -156,7 +156,8 @@ The [integration guide](docs/testing.md) explains how the tests isolate worker q
 
 | Command             | Purpose                                                                                     |
 | ------------------- | ------------------------------------------------------------------------------------------- |
-| `npm test`          | Run Vitest and Supertest with controlled timing and mocked webhook and worker storage. No database required. |
+| `npm test`          | Run both server and frontend test suites. No database required. |
+| `npm test -w server` | Run server tests with controlled timing and mocked webhook and worker storage. No database required. |
 | `npm test -w client` | Run the frontend tests with Vitest and jsdom. No database required. |
 | `npm run test:integration` | Run the isolated MongoDB integration suite. |
 | `npm run typecheck` | Check both TypeScript workspaces.                                                           |
