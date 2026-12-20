@@ -91,9 +91,11 @@ export function Result({
 export function Identifier({
   value,
   full = false,
+  iconOnly = false,
 }: {
   value: string;
   full?: boolean;
+  iconOnly?: boolean;
 }) {
   const [msg, set] = useState("");
   return (
@@ -113,9 +115,11 @@ export function Identifier({
     >
       <code>
         {msg ||
-          (!full && value.length > 18
-            ? value.slice(0, 9) + "…" + value.slice(-5)
-            : value)}
+          (iconOnly
+            ? ""
+            : !full && value.length > 18
+              ? value.slice(0, 9) + "…" + value.slice(-5)
+              : value)}
       </code>
       {msg ? <Check /> : <Copy />}
     </button>

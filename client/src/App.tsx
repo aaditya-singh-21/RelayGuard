@@ -1,3 +1,5 @@
+import { Overview } from "@/features/overview/Overview";
+import { Events } from "@/features/events/Events";
 import { BrowserRouter, Routes, Route, Navigate, Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
@@ -140,7 +142,8 @@ function Workspace() {
       <Routes>
         <Route element={<Layout account={account} />}>
           <Route path="/login" element={<Navigate replace to="/" />} />
-          <Route path="/" element={<h1>Overview</h1>} />
+          <Route path="/events" element={<Events />} />
+          <Route path="/" element={<Overview />} />
           <Route
             path="*"
             element={

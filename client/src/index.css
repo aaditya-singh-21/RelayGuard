@@ -360,3 +360,69 @@ header {
     padding-top: 10px;
   }
 }
+
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  border-bottom: 1px solid var(--border);
+}
+.metrics a {
+  padding: 20px;
+  border-right: 1px solid var(--border);
+  color: var(--ink);
+}
+.metrics a:hover {
+  background: var(--wash);
+  text-decoration: none;
+}
+.metrics strong {
+  display: block;
+  font-size: 29px;
+  margin: 7px 0 0;
+  letter-spacing: -0.04em;
+}
+.attention .panel {
+  border-left: 3px solid var(--bad);
+}
+.scroll {
+  overflow-x: auto;
+  border-radius: 9px;
+}
+table {
+  width: 100%;
+  text-align: left;
+  white-space: nowrap;
+  font-size: 13px;
+}
+th,
+td {
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--border);
+}
+th {
+  color: var(--muted);
+  font-size: 12px;
+  background: #f8fafa;
+  font-weight: 540;
+}
+tbody tr:hover {
+  background: #f8fbfb;
+}
+.filters,
+.filters form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px;
+}
+.filters small {
+  align-self: center;
+}
+@media (max-width: 1000px) {
+  .metrics {
+    grid-template-columns: repeat(auto-fit, minmax(125px, 1fr));
+  }
+  .metrics a {
+    padding: 13px;
+  }
+}
