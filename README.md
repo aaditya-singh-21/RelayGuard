@@ -32,7 +32,7 @@ The [console guide](client/README.md) covers filters, session behaviour and inte
 
 ## Code0 usage
 
-Five documented activities cover the Mongoose models, signed webhook ingestion, worker recovery debugging, session failure handling and management APIs. The [Code0 record](docs/code0-usage.md) links each task to its implementation, corrections and independent checks. Direct Codex work covered the final integration suite, console and submission review.
+The Code0 VS Code extension was used to build the Mongoose models, webhook receiver and management APIs, and to debug worker recovery and operator sessions. The [Code0 usage notes](docs/code0-usage.md) cover all five tasks, the fixes made during review and the tests used to verify them. Codex was used separately for integration testing, the React console and the final review.
 
 ## Documentation
 

@@ -1,6 +1,6 @@
 # Code0 usage and independent checks
 
-Aaditya used the Code0 VS Code extension for backend work. These five examples summarize the local task briefs and the resulting code. The prompts below are condensed. Commit IDs identify the checkpoints containing the work, including corrections made before committing. Private extension files and credentials are excluded.
+The Code0 VS Code extension was used for backend development and debugging. Each example below summarizes the task, links to the relevant code and explains how the changes were verified. The commit IDs include any fixes made during review.
 
 ## 1. Database models · 84b6d9a
 
@@ -44,4 +44,4 @@ Aaditya used the Code0 VS Code extension for backend work. These five examples s
 
 ## Attribution and evidence
 
-Direct Codex sessions completed the integration suite (6848fb8), React console, frontend regression fixes (ca952c0) and final review after Code0 credits ran out. The proposed Code0 Test Writer and final reviewer handoffs are excluded from the completed activities. See [verification results](testing.md) for the independently rerun checks and their limits.
+Codex was used separately for the integration suite (6848fb8), the React console, frontend regression fixes (ca952c0) and the final review. The [test report](testing.md) lists the checks that passed and what remains unverified.
