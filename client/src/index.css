@@ -156,7 +156,7 @@ nav a:hover,
   background: var(--wash);
   text-decoration: none;
 }
-nav a.active {
+nav a[aria-current] {
   background: #e4f4f0;
   color: var(--key);
   font-weight: 630;
@@ -499,5 +499,52 @@ tbody tr:hover {
     display: flex;
     justify-content: space-between;
     flex-wrap: wrap;
+  }
+}
+
+.menu {
+  display: none;
+}
+.row.items-end {
+  align-items: flex-end;
+}
+.metrics a:last-child,
+.evidence > div:last-child {
+  border-right: 0;
+}
+@media (max-width: 800px) {
+  .menu {
+    display: inline-flex;
+  }
+  aside:not(.expanded) nav,
+  aside:not(.expanded) .account {
+    display: none;
+  }
+  nav a,
+  .account button,
+  .btn {
+    min-height: 42px;
+  }
+  .metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .metrics a:last-child {
+    grid-column: span 2;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .metrics a {
+    border-bottom: 1px solid var(--border);
+  }
+  .metrics a:nth-child(even) {
+    border-right: 0;
+  }
+  .metrics strong {
+    font-size: 23px;
+  }
+  .account small {
+    overflow-wrap: anywhere;
+    min-width: 0;
   }
 }

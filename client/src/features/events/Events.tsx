@@ -86,6 +86,15 @@ export function Events() {
       </Header>
       <section className="panel">
         <Filters />
+        {["orderId", "paymentId"].map(
+          (k) =>
+            params.get(k) && (
+              <div key={k} className="row pad">
+                Exact {k === "orderId" ? "order" : "payment"}{" "}
+                <Identifier full value={params.get(k)!} />
+              </div>
+            ),
+        )}
         <Result query={query}>
           {query.data && (
             <>

@@ -47,7 +47,7 @@ export function Overview() {
               </div>
               <div className="spread pad">
                 <span>
-                  <b>{d.grantCount.toLocaleString()}</b> grants ·
+                  <b>{d.grantCount.toLocaleString()}</b> grants ·{" "}
                   <b>{d.purchasedCredits.toLocaleString()}</b> purchased credits
                 </span>
                 <Link to="/ledger" className="row">

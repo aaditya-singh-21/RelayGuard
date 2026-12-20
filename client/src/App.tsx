@@ -44,7 +44,7 @@ function Workspace() {
     function inspect(error: unknown) {
       if (!(error instanceof ApiError)) return;
       if (error.status === 401) {
-        client.clear();
+        void client.cancelQueries({ queryKey: ["session"] });
         client.setQueryData(["session"], null);
         warn("Your session expired. Sign in again.");
       } else if (error.status === 403)
@@ -87,7 +87,7 @@ function Workspace() {
         return;
       }
     }
-    client.clear();
+    void client.cancelQueries({ queryKey: ["session"] });
     client.setQueryData(["session"], null);
     warn("");
     setBusy(false);

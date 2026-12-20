@@ -1,18 +1,24 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Eye, EyeOff, ArrowRight } from "lucide-react";
-import { request, reason } from "@/api/client";
+import { ApiError, request, reason } from "@/api/client";
 import type { Session } from "@/api/contracts";
 import { Notice } from "@/components/shared";
 export function Login({ onLogin }: { onLogin: (s: Session) => void }) {
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [visible, show] = useState(false);
+  const [wait, setWait] = useState(0);
+  useEffect(() => {
+    if (!wait) return;
+    const timer = setTimeout(() => setWait(wait - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [wait]);
   return (
     <form
       className="stack"
       onSubmit={async (e) => {
         e.preventDefault();
-        if (busy) return;
+        if (busy || wait) return;
         const fields = new FormData(e.currentTarget);
         const password = String(fields.get("password"));
         if (new TextEncoder().encode(password).length > 72) {
@@ -29,7 +35,9 @@ export function Login({ onLogin }: { onLogin: (s: Session) => void }) {
             }),
           );
         } catch (e) {
-          setError(reason(e));
+          if (e instanceof ApiError && e.status === 429)
+            setWait(e.retryAfter || 900);
+          else setError(reason(e));
           setBusy(false);
         }
       }}
@@ -60,8 +68,8 @@ export function Login({ onLogin }: { onLogin: (s: Session) => void }) {
         </button>
       </div>
       {error && <Notice>{error}</Notice>}
-      <button className="btn primary" disabled={busy}>
-        {busy ? "Signing in…" : "Sign in"}
+      <button className="btn primary" disabled={busy || wait > 0}>
+        {wait ? "Try again in " + wait + "s" : busy ? "Signing in…" : "Sign in"}
         <ArrowRight />
       </button>
     </form>

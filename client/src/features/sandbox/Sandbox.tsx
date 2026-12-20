@@ -1,8 +1,8 @@
-import { useState } from "react";
+import { useContext, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router-dom";
 import { FlaskConical, Send } from "lucide-react";
-import { useWrite } from "@/features/auth/session";
+import { Token, useWrite } from "@/features/auth/session";
 import { ApiError, request, reason } from "@/api/client";
 import type {
   Balance,
@@ -214,7 +214,8 @@ function Evidence({ order, run }: { order: string; run: Run }) {
               {grants.data && (
                 <Pair label="Original order">
                   <strong>
-                    {grants.data.total} grants ·{" "}
+                    {grants.data.total}{" "}
+                    {grants.data.total === 1 ? "grant" : "grants"} ·{" "}
                     {grants.data.items.reduce((n, g) => n + g.credits, 0)}{" "}
                     credits
                   </strong>
@@ -229,6 +230,9 @@ function Evidence({ order, run }: { order: string; run: Run }) {
                     <Pair label="Before purchase → now">
                       {run.before} → {total}
                     </Pair>
+                  )}
+                  {run.resendBefore !== undefined && balance.isFetching && (
+                    <small className="pad">Refreshing balance…</small>
                   )}
                   {run.resendBefore !== undefined && (
                     <Pair label="Before resend → now">
@@ -256,6 +260,7 @@ export function Sandbox() {
   const [existing, setExisting] = useState<Mode>("NORMAL"),
     [resend, setResend] = useState("normal");
   const write = useWrite();
+  const token = useContext(Token);
   const op = useMutation({
     retry: false,
     mutationFn: async (action: Operation) => {
@@ -288,9 +293,14 @@ export function Sandbox() {
       };
     },
     onSuccess: ({ order, data }) => {
+      if (
+        client.getQueryData<{ csrfToken: string }>(["session"])?.csrfToken !==
+        token
+      )
+        return;
       client.setQueryData(key(order), data);
       client.setQueryData(["lastOrder"], order);
-      change({ orderId: order });
+      if (window.location.pathname === "/sandbox") change({ orderId: order });
       refresh(client);
     },
   });

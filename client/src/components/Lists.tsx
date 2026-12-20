@@ -153,7 +153,9 @@ export function Pagination({
   }
   return (
     <div className="spread pad">
-      <span>{total.toLocaleString()} results</span>
+      <span>
+        {total.toLocaleString()} {total === 1 ? "result" : "results"}
+      </span>
       <div className="row">
         <label>
           Rows{" "}

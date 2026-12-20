@@ -4,7 +4,7 @@ RelayGuard is a payment fulfilment recovery project. The target scenario is a â‚
 
 ## Current progress
 
-The React status page polls Express every two seconds. Phase 2 adds Mongoose models for orders, webhook events, credit grants and processing attempts. The API waits for MongoDB and model initialization before listening.
+Phase 9 adds the [React operations console](client/README.md). Sign in to investigate webhook events, replay failures and verify credit grants. Active operational views refresh about every two seconds. The API waits for MongoDB and model initialization before listening.
 
 Alongside `GET /api/health`, Phase 3 adds `POST /api/webhooks/razorpay`. Send a JSON `payment.captured` event with `X-Razorpay-Signature` and `X-Razorpay-Event-Id`. A 200 confirms storage or a matching redelivery.
 
@@ -157,6 +157,7 @@ The [integration guide](docs/testing.md) explains how the tests isolate worker q
 | Command             | Purpose                                                                                     |
 | ------------------- | ------------------------------------------------------------------------------------------- |
 | `npm test`          | Run Vitest and Supertest with controlled timing and mocked webhook and worker storage. No database required. |
+| `npm test -w client` | Run the frontend tests with Vitest and jsdom. No database required. |
 | `npm run test:integration` | Run the isolated MongoDB integration suite. |
 | `npm run typecheck` | Check both TypeScript workspaces.                                                           |
 | `npm run lint`      | Run ESLint.                                                                                 |

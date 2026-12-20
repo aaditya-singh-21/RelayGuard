@@ -1,5 +1,7 @@
-import { NavLink, Outlet, useLocation } from "react-router-dom";
+import { Link, Outlet, useLocation } from "react-router-dom";
 import {
+  Menu,
+  X,
   LayoutDashboard,
   Layers,
   BookOpen,
@@ -7,7 +9,7 @@ import {
   TriangleAlert,
 } from "lucide-react";
 import { Brand } from "@/components/shared";
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 const links = [
   ["/", "Overview", LayoutDashboard],
   ["/events", "Events", Layers],
@@ -17,27 +19,45 @@ const links = [
 ] as const;
 export function Layout({ account }: { account: ReactNode }) {
   const location = useLocation();
+  const [open, toggle] = useState(false);
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [location.pathname]);
   const failed =
     new URLSearchParams(location.search).get("status") === "FAILED";
   return (
     <div className="shell">
-      <aside>
-        <Brand />
+      <aside className={open ? "expanded" : ""}>
+        <div className="spread">
+          <Brand />
+          <button
+            className="menu btn"
+            aria-expanded={open}
+            onClick={() => toggle(!open)}
+          >
+            {open ? <X /> : <Menu />} Menu
+          </button>
+        </div>
         <nav>
           {links.map(([to, text, Icon]) => (
-            <NavLink
+            <Link
               key={to}
               to={to}
-              className={({ isActive }) =>
-                isActive &&
-                (!to.startsWith("/events") || failed === to.includes("?"))
-                  ? "active"
-                  : ""
+              onClick={() => toggle(false)}
+              aria-current={
+                (
+                  to.startsWith("/events")
+                    ? location.pathname.startsWith("/events") &&
+                      failed === to.includes("?")
+                    : location.pathname === to
+                )
+                  ? "page"
+                  : undefined
               }
             >
               <Icon size={17} />
               {text}
-            </NavLink>
+            </Link>
           ))}
         </nav>
         {account}
