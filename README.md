@@ -15,6 +15,7 @@ Phase 4 starts a serial worker automatically with the API. It processes existing
 | Guide                                | Question it answers                                                         |
 | ------------------------------------ | --------------------------------------------------------------------------- |
 | [API](docs/api.md) | How do I authenticate, filter events and replay a failure? |
+| [Testing](docs/testing.md) | How do I verify concurrent replay, process restarts and the single-grant guarantee? |
 | [Architecture](docs/architecture.md) | What runs today, and how will a ₹499 purchase survive a crash?              |
 | [Decision log](docs/decision.md)     | Why did we choose this design, and what would make us reconsider it?        |
 | [Data model](docs/data-model.md)     | Which fields identify a purchase, and which duplicates does MongoDB reject? |
@@ -145,11 +146,18 @@ Resending an existing event never resets its state. A fresh event is separate wo
 Restart with `DEMO_MODE=false` to remove controls and injection. Stored history remains
 and the worker continues processing eligible events.
 
+## Verify the recovery workflow
+
+Run `npm test` for the fast suite. To exercise MongoDB, configure both database URIs in `server/.env` and run `npm run test:integration` from the repository root. Only the explicit `MONGODB_TEST_URI` is used for connections. Its database name must end in `_test`. The suite generates temporary credentials and starts its own loopback receiver.
+
+The [integration guide](docs/testing.md) explains how the tests isolate worker queues and verify that ten concurrent replay requests and ten redeliveries leave one 100-credit grant.
+
 ## Development commands
 
 | Command             | Purpose                                                                                     |
 | ------------------- | ------------------------------------------------------------------------------------------- |
 | `npm test`          | Run Vitest and Supertest with controlled timing and mocked webhook and worker storage. No database required. |
+| `npm run test:integration` | Run the isolated MongoDB integration suite. |
 | `npm run typecheck` | Check both TypeScript workspaces.                                                           |
 | `npm run lint`      | Run ESLint.                                                                                 |
 | `npm run format`    | Format source and documentation with Prettier.                                              |
