@@ -21,4 +21,4 @@ After a reload, paste the original order ID into **Existing purchase** and selec
 
 Event search matches a literal substring of an event, payment or order ID. Grant filters use exact matches. Dates use the browser time zone and include both selected days. The API receives an exclusive upper bound at the start of the following day. The balance lookup covers all grants for one user across all dates. API connectivity reflects database readiness only.
 
-Run `npm test -w client` for frontend tests. The root `npm test` command runs the separate server suite. See [testing](../docs/testing.md) for isolated database checks.
+Run `npm test -w client` for frontend tests. The root `npm test` command runs both workspaces. See [testing](../docs/testing.md) for isolated database checks.

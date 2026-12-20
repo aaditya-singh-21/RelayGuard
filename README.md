@@ -1,14 +1,38 @@
 # RelayGuard
 
-RelayGuard is a payment fulfilment recovery project. The target scenario is a ₹499 payment for 100 SaaS credits. A stored webhook confirms receipt, while a matching credit grant proves the purchase was fulfilled.
+What happens if a customer pays ₹499 for 100 credits, the gateway receives HTTP 200, and the application crashes before issuing the credits?
 
-## Current progress
+RelayGuard stores the signed payment notification before acknowledging it. A background worker grants credits, retries temporary failures and checks the ledger after a crash. An operator can investigate a failed payment and replay it without losing the original attempt history.
 
-Phase 9 adds the [React operations console](client/README.md). Sign in to investigate webhook events, replay failures and verify credit grants. Active operational views refresh about every two seconds. The API waits for MongoDB and model initialization before listening.
+![Recovery demo showing a failed purchase, one accepted replay, and 100 credits after ten redeliveries](docs/recovery-demo.svg)
 
-Alongside `GET /api/health`, Phase 3 adds `POST /api/webhooks/razorpay`. Send a JSON `payment.captured` event with `X-Razorpay-Signature` and `X-Razorpay-Event-Id`. A 200 confirms storage or a matching redelivery.
+*Animated walkthrough of the [tested recovery scenario](server/tests/integration/replay.integration.ts). The gateway is simulated. The HTTP receiver, worker and MongoDB ledger run locally or against Atlas.*
 
-Phase 4 starts a serial worker automatically with the API. It processes existing due events as well as new arrivals. A matching order must already exist. Unknown orders fail immediately. The worker checks purchase terms, grants credits once per order and recovers expired claims. See [worker lifecycle](docs/architecture.md#worker-lifecycle) for retries and shutdown. Phase 5 adds an optional payment simulator. Phase 6 protects it with a single operator login. Phase 7 lets the operator inspect events, attempts and credit grants and replay a failed cycle.
+## Try the recovery demo
+
+After [setup](#run-locally), sign in with the operator credentials you configured. Use a private demo database and set `DEMO_MODE=true` before starting.
+
+1. In **Payment sandbox**, create one **normal** delivery with **Persistent** failure mode. Save the order ID. The receiver returns 200 but the balance stays unchanged.
+2. Open **Inspect event**. Three attempts and the final recovery checks take about 105 seconds plus polling time. Wait for **Failed**.
+3. Choose **Open order in sandbox → Restore normal processing**. Return to the failed event, select **Replay event** and confirm. HTTP 202 queues cycle 2. Watch it complete and check both cycles in the timeline.
+4. Check the order in **Credit ledger** for one 100-credit grant. In the sandbox, select that same order and **Resend 10 concurrently**. All ten responses should be 200 and the balance should stay unchanged.
+
+The [console guide](client/README.md) covers filters, session behaviour and interpreting the balance. The [Postman walkthrough](#authenticated-postman-walkthrough) covers direct API checks.
+
+## How it works
+
+| Component | Responsibility |
+| --- | --- |
+| React, Vite, TypeScript and TanStack Query | Display live event status, attempt history, balances and replay controls. |
+| Node.js and Express | Verify Razorpay-style signatures over raw bytes, store captured events and protect operator actions with sessions and CSRF tokens. |
+| In-process worker | Claim due events with a 30-second lease, validate order terms, retry after 5 and 10 seconds and reconcile existing grants. |
+| MongoDB and Mongoose | Deduplicate event IDs. Separate unique indexes on order and payment prevent a second grant even across different event IDs. |
+
+**Scope and limitations.** This is a single-operator recovery console with a local payment simulator. It moves no real funds. The balance sums purchased credits for a user across orders. Spending, refunds and customer accounts are outside scope. The worker runs with the API, so processing pauses while the service is offline. Demo failure injection is disabled by default.
+
+## Code0 usage
+
+Five documented activities cover the Mongoose models, signed webhook ingestion, worker recovery debugging, session failure handling and management APIs. The [Code0 record](docs/code0-usage.md) links each task to its implementation, corrections and independent checks. Direct Codex work covered the final integration suite, console and submission review.
 
 ## Documentation
 
@@ -44,12 +68,12 @@ Edit `server/.env` before starting. The example targets local MongoDB. For Atlas
 
 Include an explicit database name using letters, digits, underscores or hyphens. Use a separate database user limited to the test database when running database tests.
 
-Run `npm run dev` and open the local URL printed by Vite. A successful `GET /api/health` returns HTTP 200 and `{"status":"ok"}`. The API returns 503 when Mongoose reports a lost connection. If the initial connection fails, the API never opens its port. Check the server logs, database availability, credentials and Atlas network access.
+Complete the operator setup below before starting. A successful `GET /api/health` returns HTTP 200 and `{"status":"ok"}`. The API returns 503 when Mongoose reports a lost connection. If the initial connection fails, the API never opens its port. Check the server logs, database availability, credentials and Atlas network access.
 
 ## Operator setup
 
-Set OPERATOR_EMAIL in your local server configuration. From the repository root after
-npm ci, use PowerShell 7 to set the remaining two values for this terminal without
+Set `OPERATOR_EMAIL` in `server/.env`, for example `operator@example.org`. For the local demo set `DEMO_MODE=true`. From the repository root after
+`npm ci`, use PowerShell 7 to generate credentials for this terminal without
 printing them or putting your password in shell history. Choose a long unique password.
 
 ```powershell
@@ -59,13 +83,14 @@ try {
     node -e 'const p = require("node:fs").readFileSync(0,"utf8").replace(/\r?\n$/, ""); if (!p || Buffer.byteLength(p)>72) throw Error("Use 1 to 72 UTF-8 bytes"); process.stdout.write(require("bcrypt").hashSync(p,12))'
   if ($LASTEXITCODE -ne 0) { throw 'Hash generation failed' }
   $env:SESSION_SECRET = node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("hex"))'
+  $env:RAZORPAY_WEBHOOK_SECRET = node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("hex"))'
 } finally {
   $password.Dispose()
   Remove-Variable password
 }
 ```
 
-Run the API from that terminal. Keep the same values across restarts for persistent
+Run `npm run dev` in that terminal and open the Vite URL. Sign in with your configured email and the password typed at the prompt. These temporary settings override file values and expire when you close the terminal. For a persistent setup, supply all three generated values privately in `server/.env` instead. Keep the same values across restarts for persistent
 sessions. For deployment use private environment settings, HTTPS and a loopback reverse
 proxy that overwrites forwarded headers. Block direct external access to the API port.
 Production rejects plain HTTP on session routes with 403. Use the HTTP walkthrough

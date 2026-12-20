@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 358" role="img" aria-labelledby="title description">
+  <title id="title">RelayGuard — one payment, one grant</title>
+  <desc id="description">A signed payment is stored. The first cycle fails, one replay succeeds and ten duplicate deliveries leave the balance at 100 credits.</desc>
+  <style>
+    text { font-family: system-ui, sans-serif; fill: #ecf4ff; font-size: 19px }
+    .label { font-size: 14px; font-weight: 700; letter-spacing: 2px; fill: #aabdd3 }
+    .number { font-family: monospace; fill: #79e6cb }
+    .result { text-anchor: end; font-weight: 600 }
+    .focus { fill: #243c51; opacity: 0 }
+    @media (prefers-reduced-motion: no-preference) {
+      .focus { animation: step 12s infinite }
+      @keyframes step { 0%, 23% { opacity: 1 } 25%, 100% { opacity: 0 } }
+    }
+  </style>
+  <rect width="960" height="358" rx="18" fill="#101d30"/>
+  <text x="34" y="46" style="font-size:26px;font-weight:700">₹499 payment recovery</text>
+  <text x="926" y="44" class="label result">DEMO / ONE ORDER</text>
+  <path d="M34 69H926" stroke="#37475d"/>
+  <text x="85" y="101" class="label">ACTION</text>
+  <text x="390" y="101" class="label">OBSERVED OUTCOME</text>
+  <text x="926" y="101" class="label result">BALANCE</text>
+  <g transform="translate(0 145)">
+    <rect class="focus" x="19" y="-33" width="922" height="52" rx="9" style="animation-delay:0s"/>
+    <text x="34" class="number">01</text>
+    <text x="85">Receive webhook</text>
+    <text x="390">HTTP 200 · Event stored</text>
+    <text x="926" class="result">0 credits</text>
+  </g>
+  <g transform="translate(0 201)">
+    <rect class="focus" x="19" y="-33" width="922" height="52" rx="9" style="animation-delay:3s"/>
+    <text x="34" class="number">02</text>
+    <text x="85">Fail three attempts</text>
+    <text x="390" style="fill:#ffbd95">Cycle 1 · Failed</text>
+    <text x="926" class="result">0 credits</text>
+  </g>
+  <g transform="translate(0 257)">
+    <rect class="focus" x="19" y="-33" width="922" height="52" rx="9" style="animation-delay:6s"/>
+    <text x="34" class="number">03</text>
+    <text x="85">Restore and replay</text>
+    <text x="390">Cycle 2 · Completed</text>
+    <text x="926" class="result" style="fill:#79e6cb">100 credits</text>
+  </g>
+  <g transform="translate(0 313)">
+    <rect class="focus" x="19" y="-33" width="922" height="52" rx="9" style="animation-delay:9s"/>
+    <text x="34" class="number">04</text>
+    <text x="85">Resend ten times</text>
+    <text x="390">10 × HTTP 200 · Still one grant</text>
+    <text x="926" class="result" style="fill:#79e6cb">100 credits</text>
+  </g>
+</svg>

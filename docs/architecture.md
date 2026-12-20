@@ -8,7 +8,7 @@ The API and background worker share one MongoDB connection.
 
 1. [Server startup](../server/src/server.ts) loads the environment. [Configuration validation](../server/src/config/env.ts) selects a database URI and rejects an invalid port or unsafe test database name.
 2. [Database setup](../server/src/config/database.ts) connects to MongoDB and awaits `init()` on every registered model. Startup stops if initialization fails.
-3. [Express](../server/src/app.ts) starts serving requests. The [React status page](../client/src/App.tsx) polls `GET /api/health` every two seconds through the development proxy.
+3. [Express](../server/src/app.ts) starts serving requests. The [React console](../client/src/App.tsx) checks `GET /api/health` every ten seconds through the development proxy. Live management views refresh about every two seconds.
 
 | Observation                              | What it tells the operator                                                                 |
 | ---------------------------------------- | ------------------------------------------------------------------------------------------ |

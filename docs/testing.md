@@ -2,6 +2,24 @@
 
 The central check is a ₹499 purchase that initially grants zero credits. After the operator restores processing, ten simultaneous replay requests must start exactly one new cycle. Ten more deliveries of the same payment must leave exactly one 100-credit grant.
 
+## Submission verification · application commit ca952c0
+
+| Check | Observed result |
+| --- | --- |
+| Fresh Git export with Node 22.19.0 and npm 10.9.3 | `npm ci`, lint, strict type checks and both production builds passed. |
+| Root `npm test` in the clean export | 117 server tests and 18 client tests passed. |
+| `npm run test:integration` against the Atlas test database | 34 passed in four files, including seven offline configuration guards. |
+| Compiled API and client on loopback | Client and health returned 200. Anonymous event access returned 401. Login returned 200. Purchase creation returned 201, receipt returned 200 and the worker completed one 100-credit grant. |
+
+The compiled smoke check used an isolated collection prefix, temporary in-memory sessions and a manually invoked worker pass. Its test collections were removed. It did not exercise production hosting or a persistent browser session. The earlier browser walkthrough verified failed-event recovery and ten concurrent redeliveries with a single grant. It advanced the test retry deadlines. The subsequent UI fixes have automated regression coverage. A full manual mobile and keyboard walkthrough remains unverified.
+
+### Review scope
+
+- Traced receipt through raw-body signature verification, acknowledged insertion, worker lease checks, grant reconciliation and conditional replay. The integration suite covers disconnects, duplicate deliveries, stale claims and process restarts.
+- Checked the session guard on management and simulator routes, CSRF enforcement on authenticated writes, cookie expiry, production HTTPS checks and request-log redaction. Login throttling is local to one process. Restrict the demo to a private machine.
+- Checked tracked files and history for committed environment files, credential-bearing MongoDB URI patterns and private-key headers. The URI matches inspected were examples and test fixtures. This targeted check cannot certify the absence of every secret.
+- Leave demo mode off outside local demonstrations. A production deployment needs a trusted HTTPS proxy, private configuration and a separate review of deployment settings.
+
 ## Phase 8 verification · 20 December 2026
 
 The Atlas run passed all 34 checks across four integration files in 57.64 seconds, with zero failures or skips. This includes seven configuration guard checks that run without a database connection. An independent collection listing after teardown found zero remaining integration namespaces. The 117 fast tests, lint, strict TypeScript checks and both production builds also passed.

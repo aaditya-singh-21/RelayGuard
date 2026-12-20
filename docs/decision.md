@@ -30,11 +30,11 @@ We store each distinct event once. The ledger has separate unique indexes on ord
 
 ## ADR-004 · Derive purchased credits from grants
 
-**Accepted · Grant schema defined, balance query planned · 2026-12-19**
+**Accepted · Grant ledger and balance query implemented · 2026-12-19**
 
 Updating a balance after inserting a grant creates a second point of failure. A crash between the writes could leave the customer with a recorded purchase and a stale balance.
 
-We will sum the user's grants. Recovery can check the existing grant before completing an event. Reads require aggregation, which is acceptable for the demo. Credit spending and refunds would require additional ledger entries and a revised balance calculation.
+We sum the user's grants. Recovery can check the existing grant before completing an event. Reads require aggregation, which is acceptable for the demo. Credit spending and refunds would require additional ledger entries and a revised balance calculation.
 
 ## ADR-005 · Use the stored event as the work queue
 
