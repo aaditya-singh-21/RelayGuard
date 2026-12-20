@@ -1,6 +1,7 @@
 import { Overview } from "@/features/overview/Overview";
 import { Events } from "@/features/events/Events";
 import { EventDetail } from "@/features/events/EventDetail";
+import { Ledger } from "@/features/ledger/Ledger";
 import { BrowserRouter, Routes, Route, Navigate, Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
@@ -143,6 +144,7 @@ function Workspace() {
       <Routes>
         <Route element={<Layout account={account} />}>
           <Route path="/login" element={<Navigate replace to="/" />} />
+          <Route path="/ledger" element={<Ledger />} />
           <Route path="/events/:id" element={<EventDetail />} />
           <Route path="/events" element={<Events />} />
           <Route path="/" element={<Overview />} />
